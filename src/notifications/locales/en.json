@@ -1,0 +1,34 @@
+{
+  "post_needs_review.title": "Post waiting for approval",
+  "post_needs_review.body": "A new post needs your review: '{{preview}}'",
+  "post_approved.title": "Post approved",
+  "post_approved.body": "Your post has been approved: '{{preview}}'",
+  "post_published.title": "Post published successfully",
+  "post_published.body": "Your post is now live on {{platform}}: '{{preview}}'",
+  "post_failed.title": "Post publishing failed",
+  "post_failed.body": "Your post could not be published to {{platform}}: '{{preview}}'",
+  "connection_expired.title": "Social connection expired",
+  "connection_expired.body": "Your {{platform}} connection has expired. Reconnect to continue publishing.",
+  "limit_reached.title": "Free tier limit approaching",
+  "limit_reached.body": "You've used {{used}}/{{limit}} posts this month.",
+
+  "member_invited.title": "{{email}} was invited to the team",
+  "member_invited.body": "An invitation email has been sent.",
+  "member_joined.title": "{{email}} joined your team",
+  "member_joined.body": "The invited member has accepted and joined the organization.",
+  "member_role_changed.title": "{{email}}'s role changed to {{role}}",
+  "member_role_changed.body": "Team member permissions have been updated.",
+  "member_removed.title": "{{email}} was removed from the team",
+  "member_removed.body": "The member no longer has access to the organization.",
+
+  "group_created.title": "New project '{{name}}' created",
+  "group_created.body": "A new project has been added to your organization.",
+  "group_deleted.title": "Project '{{name}}' has been deleted",
+  "group_deleted.body": "The project and its assignments have been removed.",
+
+  "calendar_ready.title": "Calendar ready for '{{name}}'",
+  "calendar_ready.body": "{{count}} posts have been planned for your campaign.",
+
+  "system.title": "{{title}}",
+  "system.body": "{{body}}"
+}

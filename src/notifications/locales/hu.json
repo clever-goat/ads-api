@@ -1,0 +1,34 @@
+{
+  "post_needs_review.title": "Poszt jóváhagyásra vár",
+  "post_needs_review.body": "Egy új poszt vár a jóváhagyásodra: '{{preview}}'",
+  "post_approved.title": "Poszt jóváhagyva",
+  "post_approved.body": "A posztod jóváhagyásra került: '{{preview}}'",
+  "post_published.title": "Poszt sikeresen publikálva",
+  "post_published.body": "A posztod élőben van a(z) {{platform}} platformon: '{{preview}}'",
+  "post_failed.title": "Poszt publikálás sikertelen",
+  "post_failed.body": "A posztodat nem sikerült publikálni a(z) {{platform}} platformra: '{{preview}}'",
+  "connection_expired.title": "Social connection lejárt",
+  "connection_expired.body": "A {{platform}} kapcsolatod lejárt. Csatlakoztasd újra a publikálás folytatásához.",
+  "limit_reached.title": "Free korlát közelít",
+  "limit_reached.body": "{{used}}/{{limit}} posztot használtál fel ebben a hónapban.",
+
+  "member_invited.title": "{{email}} meghívva a csapatba",
+  "member_invited.body": "A meghívó email elküldve.",
+  "member_joined.title": "{{email}} csatlakozott a csapathoz",
+  "member_joined.body": "A meghívott tag elfogadta a meghívást és csatlakozott.",
+  "member_role_changed.title": "{{email}} szerepköre módosítva: {{role}}",
+  "member_role_changed.body": "A csapattag jogosultságai frissítve.",
+  "member_removed.title": "{{email}} eltávolítva a csapatból",
+  "member_removed.body": "A tag többé nem fér hozzá a szervezethez.",
+
+  "group_created.title": "Új projekt '{{name}}' létrehozva",
+  "group_created.body": "Egy új projekt lett hozzáadva a szervezetedhez.",
+  "group_deleted.title": "'{{name}}' projekt törölve",
+  "group_deleted.body": "A projekt és a hozzárendelései eltávolítva.",
+
+  "calendar_ready.title": "'{{name}}' naptára elkészült",
+  "calendar_ready.body": "{{count}} bejegyzés lett megtervezve a kampányhoz.",
+
+  "system.title": "{{title}}",
+  "system.body": "{{body}}"
+}
