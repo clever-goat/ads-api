@@ -2,11 +2,27 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
+import helmet from 'helmet';
 import json from 'body-parser';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
+
+  // Security HTTP headers (X-Frame-Options, X-Content-Type-Options, HSTS, …).
+  // `contentSecurityPolicy: false` because this is a pure JSON API — CSP only
+  // matters for HTML responses, and Swagger UI needs inline-script execution.
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginEmbedderPolicy: false,
+    }),
+  );
+
+  // Stripe webhook needs the raw request body for signature verification.
+  // Mount the raw parser BEFORE the JSON parser, scoped to the webhook path.
+  app.use('/webhooks/stripe', json.raw({ type: 'application/json', limit: '5mb' }));
+
   app.use(json.json({ limit: '10mb' }));
   app.use(json.urlencoded({ limit: '10mb', extended: true }));
 
@@ -23,6 +39,7 @@ async function bootstrap() {
     new ValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,
+      forbidUnknownValues: true,
       transform: true,
     }),
   );

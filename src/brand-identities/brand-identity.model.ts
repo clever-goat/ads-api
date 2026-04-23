@@ -56,6 +56,11 @@ export class BrandIdentity extends Model {
   @Column(DataType.JSONB)
   declare config: Record<string, unknown>;
 
+  /** Project-level kill switch for the AI Learning Loop. */
+  @Default(true)
+  @Column(DataType.BOOLEAN)
+  declare learningEnabled: boolean;
+
   @HasOne(() => BrandIdentityScore)
   declare score: BrandIdentityScore | null;
 

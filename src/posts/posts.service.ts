@@ -4,8 +4,11 @@ import { Post, PostSource, PostStatus, Platform } from './post.model';
 import { PostRevision, ChangeType } from './post-revision.model';
 import { BrandIdentity } from '../brand-identities/brand-identity.model';
 import { ContentPlan } from '../content-plans/content-plan.model';
+import { MediaAsset } from '../media-assets/media-asset.model';
 import { AiService } from '../ai/ai.service';
+import { ContentModerationService } from '../ai/content-moderation.service';
 import { PromptBuilderService } from './prompt-builder.service';
+import { LearningService } from '../analytics/learning.service';
 import { BillingService } from '../billing/billing.service';
 import { PublishDispatcher } from '../publishing/publish-dispatcher.service';
 import { UsageEventType } from '../usage/usage-event.model';
@@ -27,10 +30,45 @@ export class PostsService {
     @InjectModel(ContentPlan)
     private readonly contentPlanModel: typeof ContentPlan,
     private readonly aiService: AiService,
+    private readonly moderation: ContentModerationService,
     private readonly promptBuilder: PromptBuilderService,
+    private readonly learning: LearningService,
     private readonly billing: BillingService,
     private readonly publishDispatcher: PublishDispatcher,
   ) {}
+
+  /**
+   * Merge the current Brand Identity config with learning-loop examples, so
+   * `buildSystemPrompt` sees them in the `examplePosts` section. Empty-array
+   * if the loop is disabled or below the activation threshold — a no-op.
+   */
+  private async enrichConfigWithLearning(
+    groupId: string,
+    platform: Platform,
+    config: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    const examples = await this.learning.getExamplesForGeneration(
+      groupId,
+      platform,
+    );
+    if (examples.length === 0) return config;
+
+    const existing = Array.isArray((config as Record<string, unknown>).examplePosts)
+      ? ((config as { examplePosts: unknown[] }).examplePosts as unknown[])
+      : [];
+
+    const learned = examples.map((ex) => ({
+      platform: ex.platform,
+      text: ex.contentText,
+      note: `Valós korábbi poszt — engagement ${ex.engagementRate.toFixed(2)}%`,
+    }));
+
+    return {
+      ...config,
+      // Put learned examples first so they're the "anchors" the model imitates.
+      examplePosts: [...learned, ...existing],
+    };
+  }
 
   async generate(groupId: string, dto: GeneratePostDto, userId: string) {
     // Load content plan + brand identity
@@ -47,10 +85,24 @@ export class PostsService {
     // Rate limit check
     await this.billing.checkCanGenerate(groupId);
 
-    // Build prompt
+    // Content moderation — screen the user's prompt before it reaches the LLM.
+    // Hard-blocked categories (sexual/minors, violent illicit, self-harm instructions,
+    // threatening hate/harassment) throw 400 before we burn any AI budget.
+    await this.moderation.assertInputSafe(dto.prompt, {
+      groupId,
+      userId,
+      source: 'post_generate',
+    });
+
+    // Build prompt — merge in learning-loop examples if the project qualifies.
     const platform = dto.platform as Platform;
-    const systemPrompt = this.promptBuilder.buildSystemPrompt(
+    const enrichedConfig = await this.enrichConfigWithLearning(
+      groupId,
+      platform,
       brandIdentity.config as Record<string, unknown>,
+    );
+    const systemPrompt = this.promptBuilder.buildSystemPrompt(
+      enrichedConfig,
       brandIdentity.oneLiner,
       platform,
     );
@@ -132,12 +184,24 @@ export class PostsService {
       );
     }
 
+    // Content moderation — screen the iteration message before it reaches the LLM.
+    await this.moderation.assertInputSafe(dto.message, {
+      groupId,
+      userId,
+      source: 'post_chat',
+    });
+
     // Load brand identity for prompt
     const brandIdentity = await this.brandIdentityModel.findByPk(post.brandIdentityId);
     if (!brandIdentity) throw new BadRequestException('Brand Identity not found');
 
-    const systemPrompt = this.promptBuilder.buildSystemPrompt(
+    const enrichedConfig = await this.enrichConfigWithLearning(
+      groupId,
+      post.platform as Platform,
       brandIdentity.config as Record<string, unknown>,
+    );
+    const systemPrompt = this.promptBuilder.buildSystemPrompt(
+      enrichedConfig,
       brandIdentity.oneLiner,
       post.platform as Platform,
     );
@@ -207,6 +271,7 @@ export class PostsService {
       where: { groupId },
       order: [['createdAt', 'DESC']],
       limit: 50,
+      include: [{ model: MediaAsset, attributes: ['id', 'url', 'mimeType'] }],
     });
   }
 
@@ -314,20 +379,22 @@ export class PostsService {
     return { deleted: true };
   }
 
+  /**
+   * Heuristic detection of the LLM refusing the request. We only check the
+   * FIRST ~120 characters so we don't false-positive on legitimate posts
+   * that happen to mention words like "social media posztot". The model is
+   * instructed to open refusals with "Sajnos ehhez nem tudok posztot írni"
+   * — we key off that.
+   */
   private isRejection(text: string): boolean {
-    const rejectionPatterns = [
-      'nem social media',
-      'nem poszt téma',
-      'adj meg egy témát',
-      'nem tudok posztot',
-      'nem áll módomban',
-      'kérem adj meg',
-      'adj meg egy poszt',
-      'ez nem egy poszt',
-      'nem készíthetek',
-      'social media posztot',
+    const head = text.trim().slice(0, 120).toLowerCase();
+    const openers = [
+      'sajnos ehhez nem tudok posztot',
+      'sajnos ez nem poszt',
+      'sajnos nem tudok posztot',
+      'nem tudok erre posztot',
+      'ezt nem tudom poszt',
     ];
-    const lower = text.toLowerCase();
-    return rejectionPatterns.some((pattern) => lower.includes(pattern));
+    return openers.some((pattern) => head.includes(pattern));
   }
 }

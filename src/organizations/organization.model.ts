@@ -34,6 +34,9 @@ export class Organization extends Model {
   @Column(DataType.UUID)
   declare ownerUserId: string | null;
 
+  @Column(DataType.STRING(255))
+  declare stripeCustomerId: string | null;
+
   @HasMany(() => OrganizationMember)
   declare members: OrganizationMember[];
 

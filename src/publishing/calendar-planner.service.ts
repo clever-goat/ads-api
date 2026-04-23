@@ -1,7 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { AiService } from '../ai/ai.service';
-import { ContentPlan, ContentPlanGoal } from '../content-plans/content-plan.model';
+import {
+  ContentPlan,
+  ContentPlanGoal,
+} from '../content-plans/content-plan.model';
 import { BrandIdentity } from '../brand-identities/brand-identity.model';
 
 export interface TopicPlan {
@@ -23,15 +26,20 @@ export class CalendarPlannerService {
 
   constructor(
     private readonly aiService: AiService,
-    @InjectModel(BrandIdentity) private readonly brandIdentityModel: typeof BrandIdentity,
-  ) { }
+    @InjectModel(BrandIdentity)
+    private readonly brandIdentityModel: typeof BrandIdentity,
+  ) {}
 
   async plan(contentPlan: ContentPlan, count: number): Promise<TopicPlan[]> {
     if (count <= 0) return [];
 
-    const brandIdentity = await this.brandIdentityModel.findByPk(contentPlan.brandIdentityId);
+    const brandIdentity = await this.brandIdentityModel.findByPk(
+      contentPlan.brandIdentityId,
+    );
     if (!brandIdentity) {
-      this.logger.warn(`BrandIdentity ${contentPlan.brandIdentityId} not found`);
+      this.logger.warn(
+        `BrandIdentity ${contentPlan.brandIdentityId} not found`,
+      );
       return [];
     }
 
@@ -50,12 +58,14 @@ export class CalendarPlannerService {
     }
 
     const validated = result.posts
-      .filter(e => e.topic && e.angle)
+      .filter((e) => e.topic && e.angle)
       .slice(0, count);
 
     const reordered = this.deClusterTopics(validated);
 
-    this.logger.log(`Calendar Intelligence planned ${reordered.length}/${count} topics for plan ${contentPlan.id}`);
+    this.logger.log(
+      `Calendar Intelligence planned ${reordered.length}/${count} topics for plan ${contentPlan.id}`,
+    );
     return reordered;
   }
 
@@ -73,7 +83,7 @@ export class CalendarPlannerService {
 
     while (remaining.length > 0) {
       // Find the first topic that's different from the previous one
-      let pickIndex = remaining.findIndex(t => t.topic !== lastTopic);
+      let pickIndex = remaining.findIndex((t) => t.topic !== lastTopic);
       // If everything left is the same topic, just pick the first
       if (pickIndex === -1) pickIndex = 0;
 
@@ -113,7 +123,9 @@ RESPONSE FORMAT:
   }
 
   /** Goal-specific strategy hints for the AI (in English, output language stays Hungarian) */
-  private goalStrategy(goal: ContentPlanGoal | null | undefined): string | null {
+  private goalStrategy(
+    goal: ContentPlanGoal | null | undefined,
+  ): string | null {
     switch (goal) {
       case 'awareness':
         return 'CAMPAIGN GOAL: brand awareness and visibility. Use varied, attention-grabbing hooks. Include many fresh, interesting angles that stop scrolling. Avoid overly technical or repetitive content.';
@@ -136,8 +148,8 @@ RESPONSE FORMAT:
     brandIdentity: BrandIdentity,
     count: number,
   ): string {
-    const config = brandIdentity.config as Record<string, unknown>;
-    const rules = plan.rules as Record<string, unknown> | null;
+    const config = brandIdentity.config;
+    const rules = plan.rules;
     const parts: string[] = [];
 
     parts.push(
@@ -147,12 +159,14 @@ RESPONSE FORMAT:
 
     // ── Brand Identity context ──
     parts.push('=== BRAND ===');
-    if (brandIdentity.oneLiner) parts.push(`One-liner: ${brandIdentity.oneLiner}`);
+    if (brandIdentity.oneLiner)
+      parts.push(`One-liner: ${brandIdentity.oneLiner}`);
 
     const bc = config.brandContext as Record<string, any> | undefined;
     if (bc) {
       if (bc.description) parts.push(`Company description: ${bc.description}`);
-      if (bc.products?.length) parts.push(`Products: ${bc.products.join(', ')}`);
+      if (bc.products?.length)
+        parts.push(`Products: ${bc.products.join(', ')}`);
       if (bc.uvp) parts.push(`Unique value proposition: ${bc.uvp}`);
       if (bc.painPoints) parts.push(`Problem solved: ${bc.painPoints}`);
     }
@@ -162,7 +176,8 @@ RESPONSE FORMAT:
       parts.push('');
       parts.push('=== AUDIENCE ===');
       if (audience.persona) parts.push(`Ideal reader: ${audience.persona}`);
-      if (audience.interests?.length) parts.push(`Interests: ${audience.interests.join(', ')}`);
+      if (audience.interests?.length)
+        parts.push(`Interests: ${audience.interests.join(', ')}`);
       if (audience.language) {
         parts.push(
           `Address style: ${audience.language.formal ? 'formal' : 'informal'}`,
@@ -189,7 +204,9 @@ RESPONSE FORMAT:
     }
 
     // Example posts
-    const examples = config.examplePosts as { platform?: string; text?: string }[] | undefined;
+    const examples = config.examplePosts as
+      | { platform?: string; text?: string }[]
+      | undefined;
     if (examples?.length) {
       parts.push('');
       parts.push('=== EXAMPLE POSTS (think in this style) ===');
@@ -202,8 +219,10 @@ RESPONSE FORMAT:
     const pi = config.performanceInsights as Record<string, any> | undefined;
     if (pi) {
       const bits: string[] = [];
-      if (pi.bestTopics?.length) bits.push(`Best topics: ${pi.bestTopics.join(', ')}`);
-      if (pi.bestFormats?.length) bits.push(`Best formats: ${pi.bestFormats.join(', ')}`);
+      if (pi.bestTopics?.length)
+        bits.push(`Best topics: ${pi.bestTopics.join(', ')}`);
+      if (pi.bestFormats?.length)
+        bits.push(`Best formats: ${pi.bestFormats.join(', ')}`);
       if (bits.length) {
         parts.push('');
         parts.push('=== LESSONS LEARNED ===');
@@ -230,26 +249,33 @@ RESPONSE FORMAT:
     parts.push(`Platforms: ${platforms}`);
 
     const topics = Array.isArray(rules?.topics)
-      ? (rules!.topics as any[]).map((t: any) => `${t.name} (${t.weight}%)`).join(', ')
+      ? rules.topics.map((t: any) => `${t.name} (${t.weight}%)`).join(', ')
       : null;
     if (topics) parts.push(`Topics (weighted): ${topics}`);
 
     const excludeTopics = Array.isArray(rules?.excludeTopics)
-      ? (rules!.excludeTopics as string[]).join(', ')
+      ? (rules.excludeTopics as string[]).join(', ')
       : null;
     if (excludeTopics) parts.push(`Excluded topics: ${excludeTopics}`);
 
     if (rules?.style) parts.push(`Style: ${String(rules.style)}`);
     if (rules?.length) parts.push(`Post length: ${String(rules.length)}`);
-    if (rules?.customInstructions) parts.push(`Custom instructions: ${String(rules.customInstructions)}`);
+    if (rules?.customInstructions)
+      parts.push(`Custom instructions: ${String(rules.customInstructions)}`);
 
-    const dosAndDonts = rules?.dosAndDonts as { dos?: string[]; donts?: string[] } | undefined;
-    if (dosAndDonts?.dos?.length) parts.push(`Rules DO: ${dosAndDonts.dos.join('; ')}`);
-    if (dosAndDonts?.donts?.length) parts.push(`Rules DON'T: ${dosAndDonts.donts.join('; ')}`);
+    const dosAndDonts = rules?.dosAndDonts as
+      | { dos?: string[]; donts?: string[] }
+      | undefined;
+    if (dosAndDonts?.dos?.length)
+      parts.push(`Rules DO: ${dosAndDonts.dos.join('; ')}`);
+    if (dosAndDonts?.donts?.length)
+      parts.push(`Rules DON'T: ${dosAndDonts.donts.join('; ')}`);
 
     const ctaLib = rules?.ctaLibrary as unknown[] | undefined;
     if (ctaLib?.length) {
-      const ctaTexts = ctaLib.map((c: any) => typeof c === 'string' ? c : c?.text).filter(Boolean);
+      const ctaTexts = ctaLib
+        .map((c: any) => (typeof c === 'string' ? c : c?.text))
+        .filter(Boolean);
       if (ctaTexts.length) parts.push(`CTA library: ${ctaTexts.join('; ')}`);
     }
 

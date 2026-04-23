@@ -19,6 +19,7 @@ import { GroupsService } from '../groups/groups.service';
 import { GroupRole } from '../groups/group-member.model';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationCategory } from '../notifications/notification.model';
+import { AdminAuditService } from '../admin-audit/admin-audit.service';
 import { Inject, forwardRef } from '@nestjs/common';
 
 function slugify(name: string): string {
@@ -40,6 +41,7 @@ export class OrganizationsService {
     private readonly groupsService: GroupsService,
     @Inject(forwardRef(() => NotificationsService))
     private readonly notificationsService: NotificationsService,
+    private readonly adminAudit: AdminAuditService,
   ) {}
 
   async create(dto: CreateOrganizationDto, userId: string, userEmail: string): Promise<Organization> {
@@ -80,6 +82,28 @@ export class OrganizationsService {
       where: { userId },
       include: [{ model: Organization, include: ['groups'] }],
     });
+
+    // First-login detection for invited members: the invite flow creates
+    // the row with joinedAt=null, so the first time the user authenticates
+    // and hits `/organizations/me` we flip the flag and fire a MEMBER_JOINED
+    // notification to the org admins. This is the natural hook — no extra
+    // "accept invite" endpoint needed.
+    for (const m of memberships) {
+      if (m.joinedAt) continue;
+      if (!m.userId) continue;
+      await m.update({ joinedAt: new Date() });
+      this.notificationsService
+        .send({
+          orgId: m.organizationId,
+          category: NotificationCategory.MEMBER_JOINED,
+          titleKey: 'member_joined.title',
+          titleVars: { email: m.email },
+          bodyKey: 'member_joined.body',
+          metadata: { userId: m.userId, email: m.email },
+        })
+        .catch(() => void 0);
+    }
+
     return memberships.map((m) => ({
       org: m.organization,
       role: m.role,
@@ -122,7 +146,12 @@ export class OrganizationsService {
     });
   }
 
-  async invite(orgId: string, dto: InviteMemberDto): Promise<{ ok: true }> {
+  async invite(
+    orgId: string,
+    dto: InviteMemberDto,
+    requestingUserId?: string,
+    requestingUserEmail?: string,
+  ): Promise<{ ok: true }> {
     const existing = await this.memberModel.findOne({
       where: { organizationId: orgId, email: dto.email },
     });
@@ -166,6 +195,21 @@ export class OrganizationsService {
       bodyKey: 'member_invited.body',
     }).catch(() => {});
 
+    void this.adminAudit.record({
+      actorUserId: requestingUserId ?? null,
+      actorEmail: requestingUserEmail ?? null,
+      action: 'member.invited',
+      targetType: 'user',
+      targetId: data.user.id,
+      organizationId: orgId,
+      metadata: {
+        invitedEmail: dto.email,
+        role: dto.role ?? OrgRole.EDITOR,
+        allGroups: dto.allGroups !== false,
+        groupIds: dto.groupIds ?? null,
+      },
+    });
+
     return { ok: true };
   }
 
@@ -190,6 +234,7 @@ export class OrganizationsService {
     });
     if (!member) throw new NotFoundException('Member not found');
 
+    const previousRole = member.role;
     await member.update({ role: dto.role });
 
     // Sync group memberships if provided
@@ -202,6 +247,35 @@ export class OrganizationsService {
         dto.groupIds,
         groupRole,
       );
+    }
+
+    if (previousRole !== dto.role) {
+      this.notificationsService
+        .send({
+          orgId,
+          category: NotificationCategory.MEMBER_ROLE_CHANGED,
+          titleKey: 'member_role_changed.title',
+          titleVars: { email: member.email, role: dto.role },
+          bodyKey: 'member_role_changed.body',
+          metadata: {
+            targetUserId,
+            email: member.email,
+            previousRole,
+            newRole: dto.role,
+          },
+        })
+        .catch(() => void 0);
+
+      void this.adminAudit.record({
+        actorUserId: requestingUserId,
+        action: 'member.role_changed',
+        targetType: 'user',
+        targetId: targetUserId,
+        organizationId: orgId,
+        beforeState: { role: previousRole },
+        afterState: { role: dto.role },
+        metadata: { email: member.email },
+      });
     }
 
     return member;
@@ -263,7 +337,31 @@ export class OrganizationsService {
     });
     if (!member) throw new NotFoundException('Member not found');
 
+    const removedEmail = member.email;
+    const removedRole = member.role;
     await member.destroy();
+
+    this.notificationsService
+      .send({
+        orgId,
+        category: NotificationCategory.MEMBER_REMOVED,
+        titleKey: 'member_removed.title',
+        titleVars: { email: removedEmail },
+        bodyKey: 'member_removed.body',
+        metadata: { targetUserId, email: removedEmail },
+      })
+      .catch(() => void 0);
+
+    void this.adminAudit.record({
+      actorUserId: requestingUserId,
+      action: 'member.removed',
+      targetType: 'user',
+      targetId: targetUserId,
+      organizationId: orgId,
+      beforeState: { role: removedRole, email: removedEmail },
+      metadata: { email: removedEmail },
+    });
+
     return { ok: true };
   }
 
@@ -281,9 +379,24 @@ export class OrganizationsService {
     const org = await this.orgModel.findByPk(orgId);
     if (!org) throw new NotFoundException('Organization not found');
 
+    const orgSnapshot = {
+      name: org.name,
+      slug: org.slug,
+      ownerUserId: org.ownerUserId,
+    };
+
     // Remove all members first, then the org
     await this.memberModel.destroy({ where: { organizationId: orgId } });
     await org.destroy();
+
+    void this.adminAudit.record({
+      actorUserId: requestingUserId,
+      action: 'organization.deleted',
+      targetType: 'organization',
+      targetId: orgId,
+      organizationId: orgId,
+      beforeState: orgSnapshot,
+    });
 
     return { ok: true };
   }

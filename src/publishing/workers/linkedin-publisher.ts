@@ -1,8 +1,17 @@
 import { Processor } from '@nestjs/bullmq';
 import { InjectModel } from '@nestjs/sequelize';
 import { Post } from '../../posts/post.model';
+import { Group } from '../../groups/group.model';
 import { AppLoggerService } from '../../app-logger/app-logger.service';
-import { BasePlatformPublisher, type PublishResult } from '../base-platform-publisher';
+import { SocialConnectionsService } from '../../social-connections/social-connections.service';
+import { PlatformAdapterRegistry } from '../../social-connections/platform-adapters/platform-adapter.registry';
+import { TokenRefreshService } from '../../social-connections/token-refresh.service';
+import { NotificationsService } from '../../notifications/notifications.service';
+import {
+  BasePlatformPublisher,
+  type PublishContext,
+  type PublishResult,
+} from '../base-platform-publisher';
 import { QUEUE_LINKEDIN_PUBLISH } from '../publishing.constants';
 
 /**
@@ -16,34 +25,30 @@ export class LinkedInPublisher extends BasePlatformPublisher {
 
   constructor(
     @InjectModel(Post) postModel: typeof Post,
+    @InjectModel(Group) groupModel: typeof Group,
     appLogger: AppLoggerService,
+    socialConnections: SocialConnectionsService,
+    adapterRegistry: PlatformAdapterRegistry,
+    tokenRefresh: TokenRefreshService,
+    notifications: NotificationsService,
   ) {
-    super(postModel, appLogger);
+    super(
+      postModel,
+      groupModel,
+      appLogger,
+      socialConnections,
+      adapterRegistry,
+      tokenRefresh,
+      notifications,
+    );
   }
 
-  async publishToPlatform(post: Post): Promise<PublishResult> {
-    // TODO: Implement real LinkedIn API call when social connections are ready
-    // const response = await fetch('https://api.linkedin.com/rest/posts', {
-    //   method: 'POST',
-    //   headers: {
-    //     'Authorization': `Bearer ${connection.accessToken}`,
-    //     'Content-Type': 'application/json',
-    //     'LinkedIn-Version': '202401',
-    //     'X-Restli-Protocol-Version': '2.0.0',
-    //   },
-    //   body: JSON.stringify({
-    //     author: `urn:li:organization:${connection.platformAccountId}`,
-    //     commentary: post.contentText,
-    //     visibility: 'PUBLIC',
-    //     distribution: { feedDistribution: 'MAIN_FEED', targetEntities: [], thirdPartyDistributionChannels: [] },
-    //     lifecycleState: 'PUBLISHED',
-    //   }),
-    // });
-    // if (!response.ok) throw new Error(`LinkedIn API error: ${response.status}`);
-    // const postId = response.headers.get('x-restli-id');
-    // return { platformPostId: postId ?? 'unknown' };
-
-    this.logger.log(`[MOCK] Would publish to LinkedIn: "${post.contentText?.slice(0, 50)}..."`);
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async publishToPlatform(ctx: PublishContext): Promise<PublishResult> {
+    // TODO: Implement real LinkedIn API call when LinkedIn OAuth is ready
+    this.logger.log(
+      `[MOCK] Would publish to LinkedIn: "${ctx.post.contentText?.slice(0, 50)}..."`,
+    );
     return { platformPostId: `li-mock-${Date.now()}` };
   }
 }

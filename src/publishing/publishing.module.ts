@@ -5,7 +5,13 @@ import { Post } from '../posts/post.model';
 import { PostRevision } from '../posts/post-revision.model';
 import { BrandIdentity } from '../brand-identities/brand-identity.model';
 import { ContentPlan } from '../content-plans/content-plan.model';
+import { MediaAsset } from '../media-assets/media-asset.model';
 import { AiModule } from '../ai/ai.module';
+import { SocialConnectionsModule } from '../social-connections/social-connections.module';
+import { MediaAssetsModule } from '../media-assets/media-assets.module';
+import { AnalyticsModule } from '../analytics/analytics.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { Group } from '../groups/group.model';
 import { PromptBuilderService } from '../posts/prompt-builder.service';
 import {
   QUEUE_GENERATE_POST,
@@ -21,6 +27,7 @@ import { PublishScheduler } from './publish-scheduler.service';
 import { BatchGeneratorService } from './batch-generator.service';
 import { PlannedPostGeneratorService } from './planned-post-generator.service';
 import { CalendarPlannerService } from './calendar-planner.service';
+import { IntelligentSchedulerService } from './intelligent-scheduler.service';
 
 @Module({
   imports: [
@@ -29,8 +36,14 @@ import { CalendarPlannerService } from './calendar-planner.service';
       PostRevision,
       BrandIdentity,
       ContentPlan,
+      MediaAsset,
+      Group,
     ]),
     AiModule,
+    SocialConnectionsModule,
+    MediaAssetsModule,
+    AnalyticsModule,
+    NotificationsModule,
     BullModule.registerQueue(
       { name: QUEUE_GENERATE_POST, defaultJobOptions: DEFAULT_JOB_OPTIONS },
       { name: QUEUE_FACEBOOK_PUBLISH, defaultJobOptions: DEFAULT_JOB_OPTIONS },
@@ -47,7 +60,13 @@ import { CalendarPlannerService } from './calendar-planner.service';
     GeneratePostWorker,
     PlannedPostGeneratorService,
     CalendarPlannerService,
+    IntelligentSchedulerService,
   ],
-  exports: [PublishDispatcher, PlannedPostGeneratorService, CalendarPlannerService],
+  exports: [
+    PublishDispatcher,
+    PlannedPostGeneratorService,
+    CalendarPlannerService,
+    IntelligentSchedulerService,
+  ],
 })
 export class PublishingModule {}

@@ -4,8 +4,14 @@ import { SequelizeModule } from '@nestjs/sequelize';
 import { BullModule } from '@nestjs/bullmq';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AppLoggerModule } from './app-logger/app-logger.module';
+import { AdminAuditModule } from './admin-audit/admin-audit.module';
+import { GroupsModule } from './groups/groups.module';
 import { BillingModule } from './billing/billing.module';
 import { PublishingModule } from './publishing/publishing.module';
+import { RetentionModule } from './retention/retention.module';
+import { PostLifecycleModule } from './post-lifecycle/post-lifecycle.module';
+import { UsersModule } from './users/users.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 
 /**
  * Worker-only module — bootstraps Bull queue processors and cron jobs.
@@ -56,8 +62,14 @@ import { PublishingModule } from './publishing/publishing.module';
     }),
     ScheduleModule.forRoot(),
     AppLoggerModule,
+    AdminAuditModule,
+    GroupsModule,
     BillingModule,
     PublishingModule,
+    RetentionModule,
+    PostLifecycleModule,
+    UsersModule,
+    AnalyticsModule,
   ],
 })
 export class WorkerModule {}

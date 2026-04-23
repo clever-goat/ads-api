@@ -13,14 +13,16 @@ import { Group } from '../groups/group.model';
 
 export enum NotificationCategory {
   POST_NEEDS_REVIEW = 'post_needs_review',
-  POST_APPROVED = 'post_approved',
-  POST_PUBLISHED = 'post_published',
+  POST_AUTO_SCHEDULED = 'post_auto_scheduled',
   POST_FAILED = 'post_failed',
   CONNECTION_EXPIRED = 'connection_expired',
   LIMIT_REACHED = 'limit_reached',
-  MEMBER_JOINED = 'member_joined',
   MEMBER_INVITED = 'member_invited',
+  MEMBER_JOINED = 'member_joined',
+  MEMBER_ROLE_CHANGED = 'member_role_changed',
+  MEMBER_REMOVED = 'member_removed',
   CALENDAR_READY = 'calendar_ready',
+  EXPORT_READY = 'export_ready',
   SYSTEM = 'system',
 }
 

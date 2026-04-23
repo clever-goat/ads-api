@@ -15,6 +15,277 @@
         ]
       }
     },
+    "/groups/{groupId}/billing/subscription": {
+      "get": {
+        "operationId": "BillingController_getSubscription",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Get current subscription state for the org",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/groups/{groupId}/billing/checkout-session": {
+      "post": {
+        "description": "Returns a Stripe-hosted Checkout URL. **Pre-condition:** the org must have a billing profile (`PUT /billing/profile`). If missing, this endpoint returns 400 with `code: BILLING_PROFILE_REQUIRED` — the frontend should open the BillingProfile modal in response.",
+        "operationId": "BillingController_createCheckoutSession",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCheckoutSessionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "BILLING_PROFILE_REQUIRED if no billing_profile, or invalid tier/interval combination"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Create a Stripe Checkout session for upgrading",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/groups/{groupId}/billing/portal-session": {
+      "post": {
+        "operationId": "BillingController_createPortalSession",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePortalSessionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Create a Stripe Customer Portal session",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/groups/{groupId}/billing/profile": {
+      "get": {
+        "operationId": "BillingController_getProfile",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Get billing profile (NAV invoice data)",
+        "tags": [
+          "billing"
+        ]
+      },
+      "put": {
+        "operationId": "BillingController_upsertProfile",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertBillingProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Create or update billing profile",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/groups/{groupId}/billing/profile/checkout-readiness": {
+      "get": {
+        "description": "Pre-flight check used by the frontend before opening the upgrade flow. If `ready=false`, the frontend should open the BillingProfile modal. The `POST /checkout-session` endpoint enforces the same check as a safety net.",
+        "operationId": "BillingController_getCheckoutReadiness",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Check if the org has a billing profile complete enough for Stripe Checkout",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/groups/{groupId}/billing/invoices": {
+      "get": {
+        "operationId": "BillingController_listInvoices",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "List invoices for the organization",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/groups/{groupId}/billing/invoices/{id}/pdf": {
+      "get": {
+        "description": "Authenticates as the org member, looks up the local invoice, and proxies the PDF binary from Billingo. Returns 404 if the invoice is not yet issued (Billingo job still pending) and 503 if Billingo is still rendering the PDF (HTTP 202 from upstream — retry shortly).",
+        "operationId": "BillingController_getInvoicePdf",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Stream invoice PDF (Billingo proxy)",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "HealthController_check",
@@ -1234,7 +1505,7 @@
         },
         "responses": {
           "201": {
-            "description": "Content plan created"
+            "description": "Content plan created with AI-planned calendar"
           }
         },
         "security": [
@@ -1243,6 +1514,43 @@
           }
         ],
         "summary": "Create a new content plan",
+        "tags": [
+          "content-plans"
+        ]
+      }
+    },
+    "/groups/{groupId}/content-plans/{id}/delete-info": {
+      "get": {
+        "operationId": "ContentPlansController_deleteInfo",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Get info before deleting (unpublished post count)",
         "tags": [
           "content-plans"
         ]
@@ -1349,12 +1657,25 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteContentPlanDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "Deleted"
+            "description": "Deleted with cascade summary"
           },
           "400": {
             "description": "Cannot delete internal plan"
+          },
+          "412": {
+            "description": "Plan must be archived before deletion"
           }
         },
         "security": [
@@ -1362,9 +1683,425 @@
             "supabase-jwt": []
           }
         ],
-        "summary": "Delete a content plan (cannot delete internal)",
+        "summary": "Hard-delete an archived content plan. Returns 412 if the plan is not archived yet.",
         "tags": [
           "content-plans"
+        ]
+      }
+    },
+    "/groups/{groupId}/content-plans/{id}/edit-preview": {
+      "post": {
+        "operationId": "ContentPlansController_previewEdit",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateContentPlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Dry-run for the given update — returns affected posts grouped by field, without mutating anything.",
+        "tags": [
+          "content-plans"
+        ]
+      }
+    },
+    "/groups/{groupId}/media": {
+      "get": {
+        "operationId": "MediaAssetsController_findAll",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "folderId",
+            "required": false,
+            "in": "query",
+            "description": "Filter by folder ID. \"root\" = root-level only, omit = all assets.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "List media assets (optionally filtered by folder)",
+        "tags": [
+          "media-assets"
+        ]
+      }
+    },
+    "/groups/{groupId}/media/generate": {
+      "post": {
+        "operationId": "MediaAssetsController_generate",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateImageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Image generated and stored"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Generate an image with AI (DALL-E)",
+        "tags": [
+          "media-assets"
+        ]
+      }
+    },
+    "/groups/{groupId}/media/upload": {
+      "post": {
+        "operationId": "MediaAssetsController_upload",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Upload an image file (optionally into a folder)",
+        "tags": [
+          "media-assets"
+        ]
+      }
+    },
+    "/groups/{groupId}/media/{id}/move": {
+      "patch": {
+        "operationId": "MediaAssetsController_move",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Asset moved"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Move a media asset to a folder (or root)",
+        "tags": [
+          "media-assets"
+        ]
+      }
+    },
+    "/groups/{groupId}/media/bulk-move": {
+      "post": {
+        "operationId": "MediaAssetsController_bulkMove",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Assets moved"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Move multiple assets to a folder at once",
+        "tags": [
+          "media-assets"
+        ]
+      }
+    },
+    "/groups/{groupId}/media/{id}": {
+      "delete": {
+        "operationId": "MediaAssetsController_delete",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Delete a media asset",
+        "tags": [
+          "media-assets"
+        ]
+      }
+    },
+    "/groups/{groupId}/media-folders": {
+      "get": {
+        "operationId": "MediaFoldersController_findAll",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "List all media folders (with file count)",
+        "tags": [
+          "media-folders"
+        ]
+      },
+      "post": {
+        "operationId": "MediaFoldersController_create",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMediaFolderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Folder created"
+          },
+          "400": {
+            "description": "Duplicate name"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Create a media folder",
+        "tags": [
+          "media-folders"
+        ]
+      }
+    },
+    "/groups/{groupId}/media-folders/{id}": {
+      "patch": {
+        "operationId": "MediaFoldersController_rename",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameMediaFolderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Folder renamed"
+          },
+          "400": {
+            "description": "Duplicate name"
+          },
+          "404": {
+            "description": "Folder not found"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Rename a media folder",
+        "tags": [
+          "media-folders"
+        ]
+      },
+      "delete": {
+        "operationId": "MediaFoldersController_delete",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Folder deleted"
+          },
+          "404": {
+            "description": "Folder not found"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Delete a folder (files move to root, not deleted)",
+        "tags": [
+          "media-folders"
         ]
       }
     },
@@ -1636,9 +2373,9 @@
         ]
       }
     },
-    "/groups/{groupId}/media": {
+    "/groups/{groupId}/social-connections": {
       "get": {
-        "operationId": "MediaAssetsController_findAll",
+        "operationId": "SocialConnectionsController_findAll",
         "parameters": [
           {
             "name": "groupId",
@@ -1651,91 +2388,33 @@
         ],
         "responses": {
           "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "supabase-jwt": []
-          }
-        ],
-        "summary": "List media assets for a project",
-        "tags": [
-          "media-assets"
-        ]
-      }
-    },
-    "/groups/{groupId}/media/generate": {
-      "post": {
-        "operationId": "MediaAssetsController_generate",
-        "parameters": [
-          {
-            "name": "groupId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GenerateImageDto"
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SocialConnectionResponseDto"
+                  }
+                }
               }
             }
           }
         },
-        "responses": {
-          "201": {
-            "description": "Image generated and stored"
-          }
-        },
         "security": [
           {
             "supabase-jwt": []
           }
         ],
-        "summary": "Generate an image with AI (DALL-E)",
+        "summary": "List social connections for a group",
         "tags": [
-          "media-assets"
+          "social-connections"
         ]
       }
     },
-    "/groups/{groupId}/media/upload": {
-      "post": {
-        "operationId": "MediaAssetsController_upload",
-        "parameters": [
-          {
-            "name": "groupId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "supabase-jwt": []
-          }
-        ],
-        "summary": "Upload an image file",
-        "tags": [
-          "media-assets"
-        ]
-      }
-    },
-    "/groups/{groupId}/media/{id}": {
-      "delete": {
-        "operationId": "MediaAssetsController_delete",
+    "/groups/{groupId}/social-connections/{id}": {
+      "get": {
+        "operationId": "SocialConnectionsController_findOne",
         "parameters": [
           {
             "name": "groupId",
@@ -1756,6 +2435,249 @@
         ],
         "responses": {
           "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialConnectionResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Get a social connection",
+        "tags": [
+          "social-connections"
+        ]
+      }
+    },
+    "/groups/{groupId}/social-connections/{id}/disconnect": {
+      "post": {
+        "operationId": "SocialConnectionsController_disconnect",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialConnectionResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Disconnect a social connection (wipe tokens, keep record)",
+        "tags": [
+          "social-connections"
+        ]
+      }
+    },
+    "/groups/{groupId}/social-connections/{id}/health": {
+      "get": {
+        "operationId": "SocialConnectionsController_healthCheck",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialConnectionResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Run a health check on a social connection",
+        "tags": [
+          "social-connections"
+        ]
+      }
+    },
+    "/groups/{groupId}/social-connections/connect-with-token": {
+      "post": {
+        "operationId": "SocialConnectionsController_connectWithToken",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns page list or auto-connected result"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Connect Facebook using a token from the JS SDK (FB.login)",
+        "tags": [
+          "social-connections"
+        ]
+      }
+    },
+    "/groups/{groupId}/social-connections/select-page": {
+      "post": {
+        "operationId": "SocialConnectionsController_selectPage",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialConnectionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Select a Facebook Page to connect (multi-page)",
+        "tags": [
+          "social-connections"
+        ]
+      }
+    },
+    "/groups/{groupId}/analytics/overview": {
+      "get": {
+        "operationId": "AnalyticsController_overview",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Posts, impressions, reach, engagement rate."
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Summary KPIs for the last N days (default 30).",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/groups/{groupId}/analytics/engagement-by-day": {
+      "get": {
+        "operationId": "AnalyticsController_engagementByDay",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
             "description": ""
           }
         },
@@ -1764,9 +2686,175 @@
             "supabase-jwt": []
           }
         ],
-        "summary": "Delete a media asset",
+        "summary": "Daily time series for charts.",
         "tags": [
-          "media-assets"
+          "analytics"
+        ]
+      }
+    },
+    "/groups/{groupId}/analytics/top-posts": {
+      "get": {
+        "operationId": "AnalyticsController_topPosts",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Top posts by engagement rate.",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/groups/{groupId}/analytics/posts/{postId}": {
+      "get": {
+        "operationId": "AnalyticsController_postAnalytics",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "postId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Full analytics for a single post (latest + history).",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/groups/{groupId}/analytics/learning": {
+      "get": {
+        "operationId": "AnalyticsController_learningState",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "platform",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "AI Learning Loop state + top posts currently used as examples.",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/groups/{groupId}/analytics/posts/{postId}/excluded-from-learning": {
+      "patch": {
+        "operationId": "AnalyticsController_setExcluded",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "postId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetExcludedFromLearningDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated."
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Toggle whether this post may be used as a few-shot learning example.",
+        "tags": [
+          "analytics"
         ]
       }
     },
@@ -1798,11 +2886,127 @@
           "usage"
         ]
       }
+    },
+    "/users/me": {
+      "delete": {
+        "operationId": "UsersController_deleteMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Deletion scheduled. Returns the hard-delete timestamp."
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Request account deletion (GDPR 17. cikk). 30-day grace period.",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/me/exports": {
+      "post": {
+        "operationId": "UsersController_requestExport",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Export queued. Poll GET /users/me/exports for status."
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Queue a data export (GDPR 20. cikk). User is notified when ready; file kept 30 days.",
+        "tags": [
+          "users"
+        ]
+      },
+      "get": {
+        "operationId": "UsersController_listExports",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Array of export records with status + expiry."
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "List my data exports (max 20 most recent).",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/me/exports/{id}/download": {
+      "get": {
+        "operationId": "UsersController_downloadExport",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed Supabase Storage URL + TTL."
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Get a short-lived signed URL for downloading a ready export.",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/me/exports/{id}": {
+      "delete": {
+        "operationId": "UsersController_deleteExport",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Delete a stored export file.",
+        "tags": [
+          "users"
+        ]
+      }
     }
   },
   "info": {
     "title": "Goat Pilot API",
-    "description": "",
+    "description": "AI-first social media content platform API",
     "version": "1.0",
     "contact": {}
   },
@@ -1817,6 +3021,105 @@
       }
     },
     "schemas": {
+      "CreateCheckoutSessionDto": {
+        "type": "object",
+        "properties": {
+          "tier": {
+            "type": "string",
+            "enum": [
+              "starter",
+              "pro",
+              "agency"
+            ],
+            "example": "pro"
+          },
+          "billingInterval": {
+            "type": "string",
+            "enum": [
+              "month",
+              "year"
+            ],
+            "example": "month"
+          },
+          "successUrl": {
+            "type": "string",
+            "description": "Override default success URL"
+          },
+          "cancelUrl": {
+            "type": "string",
+            "description": "Override default cancel URL"
+          }
+        },
+        "required": [
+          "tier",
+          "billingInterval"
+        ]
+      },
+      "CreatePortalSessionDto": {
+        "type": "object",
+        "properties": {
+          "returnUrl": {
+            "type": "string",
+            "description": "Where Stripe should send the user back to after the portal session"
+          }
+        }
+      },
+      "UpsertBillingProfileDto": {
+        "type": "object",
+        "properties": {
+          "legalName": {
+            "type": "string",
+            "example": "CleverGoat Kft.",
+            "maxLength": 255
+          },
+          "taxNumber": {
+            "type": "string",
+            "example": "12345678-1-42",
+            "description": "Hungarian VAT ID. Required when isCompany=true and country=HU. Format: 8-1-2 digits with dashes."
+          },
+          "euVatNumber": {
+            "type": "string",
+            "example": "HU12345678",
+            "description": "EU VAT number for cross-border B2B (reverse charge). Phase E."
+          },
+          "isCompany": {
+            "type": "boolean",
+            "example": true
+          },
+          "country": {
+            "type": "string",
+            "example": "HU",
+            "description": "ISO-2 country code. MVP only accepts HU."
+          },
+          "postalCode": {
+            "type": "string",
+            "example": "1051"
+          },
+          "city": {
+            "type": "string",
+            "example": "Budapest",
+            "maxLength": 100
+          },
+          "addressLine": {
+            "type": "string",
+            "example": "Bajcsy-Zsilinszky út 12.",
+            "maxLength": 255
+          },
+          "email": {
+            "type": "string",
+            "example": "billing@clevergoat.hu"
+          }
+        },
+        "required": [
+          "legalName",
+          "isCompany",
+          "country",
+          "postalCode",
+          "city",
+          "addressLine",
+          "email"
+        ]
+      },
       "CreateOrganizationDto": {
         "type": "object",
         "properties": {
@@ -2099,18 +3402,43 @@
               "autopilot"
             ]
           },
+          "goal": {
+            "type": "string",
+            "example": "awareness",
+            "enum": [
+              "awareness",
+              "education",
+              "conversion",
+              "engagement",
+              "launch",
+              "general"
+            ],
+            "description": "Campaign goal — shapes AI topic planning strategy"
+          },
+          "schedulingMode": {
+            "type": "string",
+            "example": "manual",
+            "enum": [
+              "manual",
+              "intelligent"
+            ],
+            "description": "manual = user-defined cadence; intelligent = AI decides timing (Pro+)"
+          },
           "cadence": {
             "type": "object",
             "example": {
-              "type": "weekly",
-              "postsPerPeriod": 2,
-              "preferredDays": [
+              "postsPerDay": 2,
+              "activeDays": [
+                0,
                 1,
-                3
+                2,
+                3,
+                4
               ],
-              "preferredTimes": [
-                "09:00"
-              ]
+              "activeHours": {
+                "start": "09:00",
+                "end": "17:00"
+              }
             }
           },
           "rules": {
@@ -2132,6 +3460,37 @@
                 "maxConsecutiveSameType": 2
               }
             }
+          },
+          "imageMode": {
+            "type": "string",
+            "example": "none",
+            "enum": [
+              "none",
+              "ai",
+              "random_from_folders"
+            ],
+            "description": "Image sourcing mode: none, ai (DALL-E per post), or random from selected folders"
+          },
+          "imageFolderIds": {
+            "example": [
+              "folder-uuid-1",
+              "folder-uuid-2"
+            ],
+            "description": "Folder IDs to pick random images from (when imageMode = random_from_folders)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "startDate": {
+            "type": "string",
+            "example": "2026-04-07",
+            "description": "Campaign start date"
+          },
+          "endDate": {
+            "type": "string",
+            "example": "2026-12-31",
+            "description": "Campaign end date (optional)"
           }
         },
         "required": [
@@ -2163,6 +3522,24 @@
               "autopilot"
             ]
           },
+          "goal": {
+            "type": "string",
+            "enum": [
+              "awareness",
+              "education",
+              "conversion",
+              "engagement",
+              "launch",
+              "general"
+            ]
+          },
+          "schedulingMode": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "intelligent"
+            ]
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -2176,8 +3553,143 @@
           },
           "rules": {
             "type": "object"
+          },
+          "imageMode": {
+            "type": "string",
+            "enum": [
+              "none",
+              "ai",
+              "random_from_folders"
+            ]
+          },
+          "imageFolderIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "startDate": {
+            "type": "string",
+            "example": "2026-04-07"
+          },
+          "endDate": {
+            "type": "string",
+            "example": "2026-12-31"
+          },
+          "brandIdentityId": {
+            "type": "string",
+            "description": "Switch the campaign to a different Brand Identity."
+          },
+          "regenerateExistingDrafts": {
+            "type": "boolean",
+            "description": "Regenerate existing drafts and needs_review posts with the new rules."
+          },
+          "confirmDestructiveChanges": {
+            "type": "boolean",
+            "description": "Explicit opt-in for destructive cascades. Must be true after previewing the impact."
+          },
+          "cancelScheduled": {
+            "type": "boolean",
+            "description": "When pausing, also cancel every currently-scheduled post (default: false — scheduled posts still publish)."
           }
         }
+      },
+      "DeleteContentPlanDto": {
+        "type": "object",
+        "properties": {
+          "mediaAction": {
+            "type": "string",
+            "enum": [
+              "move_to_root",
+              "delete"
+            ],
+            "default": "move_to_root",
+            "description": "What to do with the campaign media folder contents. Default: move to root."
+          }
+        }
+      },
+      "VisualOverridesDto": {
+        "type": "object",
+        "properties": {
+          "imageStyle": {
+            "type": "string",
+            "description": "Preferred visual style (photographic, illustrated, minimal, lifestyle, editorial, flat, mixed)."
+          },
+          "moodKeywords": {
+            "description": "Mood keywords (e.g. warm, authentic, festive).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "avoid": {
+            "description": "Strictly avoid these visual elements (e.g. neon, hologram).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "styleNotes": {
+            "type": "string",
+            "description": "Free-form style notes."
+          },
+          "paletteMood": {
+            "type": "string",
+            "description": "Curated palette mood id (warm_pastel, earthy, cool_coastal, bold_contrast, monochrome, neutral)."
+          }
+        }
+      },
+      "GenerateImageDto": {
+        "type": "object",
+        "properties": {
+          "postContent": {
+            "type": "string",
+            "description": "Post content to generate image for"
+          },
+          "customPrompt": {
+            "type": "string",
+            "description": "Optional custom prompt override"
+          },
+          "folderId": {
+            "type": "string",
+            "description": "Folder ID to store the generated image in"
+          },
+          "visualOverrides": {
+            "description": "Campaign / call level visual overrides (merged over brand visualReferences).",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VisualOverridesDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "postContent"
+        ]
+      },
+      "CreateMediaFolderDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Brand képek"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "RenameMediaFolderDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Nyári kampány képek"
+          }
+        },
+        "required": [
+          "name"
+        ]
       },
       "OnboardingSetupDto": {
         "type": "object",
@@ -2299,6 +3811,14 @@
               "type": "string"
             }
           },
+          "topic": {
+            "type": "string",
+            "description": "Topic (for planned posts)"
+          },
+          "angle": {
+            "type": "string",
+            "description": "Angle / hook (for planned posts)"
+          },
           "status": {
             "type": "string",
             "description": "New status",
@@ -2312,23 +3832,81 @@
           "scheduledFor": {
             "type": "string",
             "description": "Schedule date-time (ISO 8601)"
+          },
+          "mediaAssetId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Attached media asset ID (null to remove)"
           }
         }
       },
-      "GenerateImageDto": {
+      "SocialConnectionResponseDto": {
         "type": "object",
         "properties": {
-          "postContent": {
+          "id": {
             "type": "string",
-            "description": "Post content to generate image for"
+            "example": "550e8400-e29b-41d4-a716-446655440000"
           },
-          "customPrompt": {
+          "platform": {
             "type": "string",
-            "description": "Optional custom prompt override"
+            "example": "facebook"
+          },
+          "status": {
+            "type": "string",
+            "example": "connected",
+            "enum": [
+              "connected",
+              "expired",
+              "disconnected",
+              "error"
+            ]
+          },
+          "externalAccountId": {
+            "type": "string",
+            "example": "123456789012345"
+          },
+          "externalAccountName": {
+            "type": "object",
+            "example": "CleverGoat"
+          },
+          "tokenExpiresAt": {
+            "type": "object",
+            "example": "2026-07-01T00:00:00.000Z"
+          },
+          "scopes": {
+            "type": "object",
+            "example": [
+              "pages_manage_posts",
+              "pages_show_list"
+            ]
+          },
+          "lastHealthCheck": {
+            "type": "object",
+            "example": "2026-04-10T12:00:00.000Z"
+          },
+          "createdAt": {
+            "type": "string",
+            "example": "2026-04-10T10:00:00.000Z"
           }
         },
         "required": [
-          "postContent"
+          "id",
+          "platform",
+          "status",
+          "externalAccountId",
+          "createdAt"
+        ]
+      },
+      "SetExcludedFromLearningDto": {
+        "type": "object",
+        "properties": {
+          "excluded": {
+            "type": "boolean",
+            "description": "Set to true to stop using this post as a learning example."
+          }
+        },
+        "required": [
+          "excluded"
         ]
       }
     }

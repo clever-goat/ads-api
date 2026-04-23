@@ -21,7 +21,7 @@ export enum ContentPlanStatus {
 }
 
 export enum PublishMode {
-  MANUAL = 'manual',        // Only for the internal default plan
+  MANUAL = 'manual', // Only for the internal default plan
   SEMI_AUTO = 'semi_auto',
   AUTOPILOT = 'autopilot',
 }
@@ -33,6 +33,17 @@ export enum ContentPlanGoal {
   ENGAGEMENT = 'engagement',
   LAUNCH = 'launch',
   GENERAL = 'general',
+}
+
+export enum SchedulingMode {
+  MANUAL = 'manual', // User-defined cadence (postsPerDay/activeDays/activeHours)
+  INTELLIGENT = 'intelligent', // AI-driven scheduling (Calendar Intelligence — Pro+)
+}
+
+export enum ImageMode {
+  NONE = 'none', // No images on generated posts
+  AI = 'ai', // DALL-E generates an image per post
+  RANDOM_FROM_FOLDERS = 'random_from_folders', // Pick random image from specified folders
 }
 
 @Table({ tableName: 'content_plans', underscored: true })
@@ -75,6 +86,10 @@ export class ContentPlan extends Model {
   @Column(DataType.STRING(20))
   declare goal: ContentPlanGoal;
 
+  @Default(SchedulingMode.MANUAL)
+  @Column(DataType.STRING(20))
+  declare schedulingMode: SchedulingMode;
+
   @Column(DataType.JSONB)
   declare cadence: Record<string, unknown> | null;
 
@@ -93,6 +108,14 @@ export class ContentPlan extends Model {
   @Default(false)
   @Column(DataType.BOOLEAN)
   declare internal: boolean;
+
+  @Default(ImageMode.NONE)
+  @Column(DataType.STRING(20))
+  declare imageMode: ImageMode;
+
+  /** Folder IDs to pick from when imageMode = 'random_from_folders'. */
+  @Column(DataType.JSONB)
+  declare imageFolderIds: string[] | null;
 
   @Column(DataType.UUID)
   declare createdBy: string | null;

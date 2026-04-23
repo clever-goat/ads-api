@@ -29,6 +29,12 @@ interface AiCallLogData {
   context?: AiCallContext;
 }
 
+/**
+ * GDPR note: all chat completions are sent with `store: false` so OpenAI
+ * does not retain them for distillation/evals. Abuse-monitoring retention
+ * (up to 30 days in OpenAI's own systems) still applies — this is stated
+ * verbatim in the public privacy policy.
+ */
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
@@ -40,7 +46,11 @@ export class AiService {
   ) {
     const apiKey = this.config.get<string>('OPENAI_API_KEY');
     if (apiKey) {
-      this.client = new OpenAI({ apiKey });
+      this.client = new OpenAI({
+        apiKey,
+        organization: this.config.get<string>('OPENAI_ORG_ID') || undefined,
+        project: this.config.get<string>('OPENAI_PROJECT_ID') || undefined,
+      });
       this.logger.log('AI service initialized with OpenAI');
     } else {
       this.logger.warn('OPENAI_API_KEY not set — AI features disabled');
@@ -111,6 +121,7 @@ export class AiService {
         ],
         temperature: 0.7,
         max_tokens: 1500,
+        store: false,
       });
       return {
         result: response.choices[0]?.message?.content?.trim() ?? null,
@@ -139,6 +150,7 @@ export class AiService {
         ],
         temperature: 0.7,
         max_tokens: 1500,
+        store: false,
       });
       return {
         result: response.choices[0]?.message?.content?.trim() ?? null,
@@ -192,6 +204,7 @@ export class AiService {
         temperature: 0.5,
         max_tokens: 4000,
         response_format: { type: 'json_object' },
+        store: false,
       });
       const content = response.choices[0]?.message?.content?.trim() ?? null;
       return {
@@ -254,6 +267,7 @@ Ha valamit nem tudsz kinyerni, hagyd üresen vagy null. Ne találj ki adatot, cs
         ],
         temperature: 0.3,
         max_tokens: 1000,
+        store: false,
       });
       const content = response.choices[0]?.message?.content?.trim();
       if (!content) return { result: null, usage: response.usage ?? undefined };

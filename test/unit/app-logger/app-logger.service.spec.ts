@@ -124,7 +124,12 @@ describe('AppLoggerService', () => {
     });
 
     it('truncates long prompts to 500 chars', async () => {
-      const longPrompt = 'A'.repeat(1000);
+      // Use a word + space sequence so the truncated string doesn't trip the
+      // PII redactor's 40+ char token pattern (a raw "AAA…AAA" blob does).
+      // The 500-char cap is applied before redaction, so the resulting line
+      // still has exactly 500 chars for any prompt whose word tokens pass
+      // through the redactor unchanged.
+      const longPrompt = ('word ').repeat(1000);
       await service.logAiCall({
         action: 'text_generation',
         model: 'gpt-4o-mini',

@@ -10,6 +10,7 @@ import { PromptBuilderService } from './prompt-builder.service';
 import { AuthModule } from '../auth/auth.module';
 import { AiModule } from '../ai/ai.module';
 import { PublishingModule } from '../publishing/publishing.module';
+import { AnalyticsModule } from '../analytics/analytics.module';
 
 @Module({
   imports: [
@@ -17,9 +18,10 @@ import { PublishingModule } from '../publishing/publishing.module';
     AuthModule,
     AiModule,
     PublishingModule,
+    AnalyticsModule,
   ],
   controllers: [PostsController],
   providers: [PostsService, PromptBuilderService],
-  exports: [PostsService],
+  exports: [PostsService, PromptBuilderService],
 })
 export class PostsModule {}

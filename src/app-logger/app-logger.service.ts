@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
+import { redactPiiDeep } from './pii-redactor';
 
 export interface LogEntry {
   module: string;
@@ -26,9 +27,15 @@ export class AppLoggerService {
 
   /**
    * Log an entry to a module-specific file. Non-blocking.
+   *
+   * Free-text strings inside `data` are run through `redactPiiDeep` before
+   * being written. Structured IDs (`groupId`, `userId`) are kept raw — they
+   * are opaque UUIDs, not PII on their own, and we need them for correlation.
    */
   async log(entry: LogEntry): Promise<void> {
     try {
+      const scrubbedData = entry.data ? redactPiiDeep(entry.data) : {};
+
       const line = JSON.stringify({
         timestamp: new Date().toISOString(),
         module: entry.module,
@@ -37,7 +44,7 @@ export class AppLoggerService {
         groupId: entry.groupId ?? null,
         userId: entry.userId ?? null,
         durationMs: entry.durationMs ?? null,
-        ...entry.data,
+        ...(scrubbedData as Record<string, unknown>),
       }) + '\n';
 
       const filePath = path.join(this.logsDir, `${entry.module}.jsonl`);

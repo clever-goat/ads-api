@@ -196,4 +196,27 @@ describe('CalendarPlannerService', () => {
     const result = await service.plan(mockPlan, 1);
     expect(result).toHaveLength(1);
   });
+
+  describe('goal strategy injection', () => {
+    it.each(['awareness', 'education', 'conversion', 'engagement', 'launch'] as const)(
+      'includes a goal-specific hint for %s',
+      async (goal) => {
+        mockBrandIdentityModel.findByPk.mockResolvedValue(mockBI);
+        mockAiService.generateStructuredJson.mockResolvedValue({ posts: [] });
+
+        await service.plan({ ...mockPlan, goal } as any, 3);
+        const userPrompt = mockAiService.generateStructuredJson.mock.calls[0][1] as string;
+        expect(userPrompt).toContain('CAMPAIGN GOAL');
+      },
+    );
+
+    it('omits the goal block for "general" / missing goal', async () => {
+      mockBrandIdentityModel.findByPk.mockResolvedValue(mockBI);
+      mockAiService.generateStructuredJson.mockResolvedValue({ posts: [] });
+
+      await service.plan({ ...mockPlan, goal: 'general' } as any, 3);
+      const userPrompt = mockAiService.generateStructuredJson.mock.calls[0][1] as string;
+      expect(userPrompt).not.toContain('CAMPAIGN GOAL');
+    });
+  });
 });

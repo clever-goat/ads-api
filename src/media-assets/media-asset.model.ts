@@ -1,4 +1,5 @@
 import {
+  BelongsTo,
   Column,
   CreatedAt,
   DataType,
@@ -9,6 +10,7 @@ import {
   Table,
 } from 'sequelize-typescript';
 import { Group } from '../groups/group.model';
+import { MediaFolder } from './media-folder.model';
 
 export enum MediaSource {
   AI_GENERATED = 'ai_generated',
@@ -49,6 +51,14 @@ export class MediaAsset extends Model {
 
   @Column(DataType.UUID)
   declare createdBy: string;
+
+  /** NULL = root level (not inside any folder). */
+  @ForeignKey(() => MediaFolder)
+  @Column(DataType.UUID)
+  declare folderId: string | null;
+
+  @BelongsTo(() => MediaFolder)
+  declare folder: MediaFolder | null;
 
   @CreatedAt
   declare createdAt: Date;

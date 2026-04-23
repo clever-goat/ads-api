@@ -10,6 +10,8 @@ import { AiService } from '../../../src/ai/ai.service';
 import { PromptBuilderService } from '../../../src/posts/prompt-builder.service';
 import { BillingService } from '../../../src/billing/billing.service';
 import { PublishDispatcher } from '../../../src/publishing/publish-dispatcher.service';
+import { LearningService } from '../../../src/analytics/learning.service';
+import { ContentModerationService } from '../../../src/ai/content-moderation.service';
 
 describe('PostsService', () => {
   let service: PostsService;
@@ -42,6 +44,21 @@ describe('PostsService', () => {
         { provide: AiService, useValue: mockAiService },
         { provide: BillingService, useValue: mockBillingService },
         { provide: PublishDispatcher, useValue: mockPublishDispatcher },
+        {
+          provide: LearningService,
+          useValue: {
+            // Return no learning examples by default so the generation prompt
+            // falls back to the brand identity's baseline examples.
+            getExamplesForGeneration: jest.fn().mockResolvedValue([]),
+          },
+        },
+        {
+          provide: ContentModerationService,
+          useValue: {
+            assertInputSafe: jest.fn().mockResolvedValue({ flagged: false, blocked: false }),
+            check: jest.fn().mockResolvedValue({ flagged: false, blocked: false }),
+          },
+        },
       ],
     }).compile();
 
@@ -213,7 +230,11 @@ describe('PostsService', () => {
       const dto = { mode: 'chat' as const, contentPlanId: 'cp-1', platform: 'linkedin', prompt: 'Test' };
       mockContentPlanModel.findOne.mockResolvedValue({ id: 'cp-1', brandIdentityId: 'bi-1', groupId: 'grp-1' });
       mockBrandIdentityModel.findOne.mockResolvedValue({ id: 'bi-1', oneLiner: 'Test', config: {} });
-      mockAiService.generateText.mockResolvedValue('Ez nem social media tartalom, adj meg egy témát!');
+      // Refusal detection keys off a narrow set of opener phrases — match one
+      // exactly so we exercise the `rejected: true` branch.
+      mockAiService.generateText.mockResolvedValue(
+        'Sajnos ehhez nem tudok posztot írni — adj meg egy konkrét témát.',
+      );
 
       const result = await service.generate('grp-1', dto as any, 'user-1');
 

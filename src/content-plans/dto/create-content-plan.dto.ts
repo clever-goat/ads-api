@@ -1,5 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, IsOptional, IsObject, IsIn, IsArray, IsDateString } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsString,
+  IsOptional,
+  IsObject,
+  IsIn,
+  IsArray,
+  IsDateString,
+} from 'class-validator';
 
 export class CreateContentPlanDto {
   @ApiProperty({ example: 'Heti LinkedIn gondolat' })
@@ -12,22 +20,53 @@ export class CreateContentPlanDto {
   @IsString({ each: true })
   platforms: string[];
 
-  @ApiPropertyOptional({ example: 'semi_auto', enum: ['semi_auto', 'autopilot'] })
+  @ApiPropertyOptional({
+    example: 'semi_auto',
+    enum: ['semi_auto', 'autopilot'],
+  })
   @IsOptional()
   @IsIn(['semi_auto', 'autopilot'])
   publishMode?: string;
 
   @ApiPropertyOptional({
     example: 'awareness',
-    enum: ['awareness', 'education', 'conversion', 'engagement', 'launch', 'general'],
+    enum: [
+      'awareness',
+      'education',
+      'conversion',
+      'engagement',
+      'launch',
+      'general',
+    ],
     description: 'Campaign goal — shapes AI topic planning strategy',
   })
   @IsOptional()
-  @IsIn(['awareness', 'education', 'conversion', 'engagement', 'launch', 'general'])
+  @IsIn([
+    'awareness',
+    'education',
+    'conversion',
+    'engagement',
+    'launch',
+    'general',
+  ])
   goal?: string;
 
   @ApiPropertyOptional({
-    example: { postsPerDay: 2, activeDays: [0, 1, 2, 3, 4], activeHours: { start: '09:00', end: '17:00' } },
+    example: 'manual',
+    enum: ['manual', 'intelligent'],
+    description:
+      'manual = user-defined cadence; intelligent = AI decides timing (Pro+)',
+  })
+  @IsOptional()
+  @IsIn(['manual', 'intelligent'])
+  schedulingMode?: string;
+
+  @ApiPropertyOptional({
+    example: {
+      postsPerDay: 2,
+      activeDays: [0, 1, 2, 3, 4],
+      activeHours: { start: '09:00', end: '17:00' },
+    },
   })
   @IsOptional()
   @IsObject()
@@ -46,12 +85,38 @@ export class CreateContentPlanDto {
   @IsObject()
   rules?: Record<string, unknown>;
 
-  @ApiPropertyOptional({ example: '2026-04-07', description: 'Campaign start date' })
+  @ApiPropertyOptional({
+    example: 'none',
+    enum: ['none', 'ai', 'random_from_folders'],
+    description:
+      'Image sourcing mode: none, ai (DALL-E per post), or random from selected folders',
+  })
+  @IsOptional()
+  @IsIn(['none', 'ai', 'random_from_folders'])
+  imageMode?: string;
+
+  @ApiPropertyOptional({
+    example: ['folder-uuid-1', 'folder-uuid-2'],
+    description:
+      'Folder IDs to pick random images from (when imageMode = random_from_folders)',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  imageFolderIds?: string[];
+
+  @ApiPropertyOptional({
+    example: '2026-04-07',
+    description: 'Campaign start date',
+  })
   @IsOptional()
   @IsDateString()
   startDate?: string;
 
-  @ApiPropertyOptional({ example: '2026-12-31', description: 'Campaign end date (optional)' })
+  @ApiPropertyOptional({
+    example: '2026-12-31',
+    description: 'Campaign end date (optional)',
+  })
   @IsOptional()
   @IsDateString()
   endDate?: string;

@@ -201,5 +201,136 @@ describe('AiService', () => {
         expect.objectContaining({ action: 'website_extraction', success: true }),
       );
     });
+
+    it('strips <script> and <style> blocks before sending the HTML to the model', async () => {
+      const brandData = { brandContext: { description: 'x' } };
+      openaiInstance.chat.completions.create.mockResolvedValue({
+        choices: [{ message: { content: JSON.stringify(brandData) } }],
+        usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 },
+      });
+
+      const html = '<html><script>alert(1)</script>Body text<style>a{}</style></html>';
+      await service.extractBrandFromWebsite(html, 'https://example.com');
+
+      const userMsg = openaiInstance.chat.completions.create.mock.calls[0][0].messages[1]
+        .content as string;
+      expect(userMsg).not.toContain('alert(1)');
+      expect(userMsg).not.toContain('{}');
+      expect(userMsg).toContain('Body text');
+    });
+
+    it('strips markdown fences from the JSON response before parsing', async () => {
+      const brandData = { brandContext: { description: 'fenced' } };
+      openaiInstance.chat.completions.create.mockResolvedValue({
+        choices: [{ message: { content: '```json\n' + JSON.stringify(brandData) + '\n```' } }],
+        usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 },
+      });
+
+      const result = await service.extractBrandFromWebsite('<html>x</html>', 'https://x.io');
+      expect(result).toEqual(brandData);
+    });
+
+    it('returns null when the model response is empty', async () => {
+      openaiInstance.chat.completions.create.mockResolvedValue({
+        choices: [{ message: { content: '' } }],
+        usage: { prompt_tokens: 100, completion_tokens: 0, total_tokens: 100 },
+      });
+
+      const result = await service.extractBrandFromWebsite('<html>x</html>', 'https://x.io');
+      expect(result).toBeNull();
+    });
+
+    it('returns null when service has no client (missing API key)', async () => {
+      const module = await Test.createTestingModule({
+        providers: [
+          AiService,
+          {
+            provide: ConfigService,
+            useValue: { get: jest.fn().mockReturnValue(undefined) },
+          },
+          { provide: AppLoggerService, useValue: mockAppLogger },
+        ],
+      }).compile();
+
+      const noKey = module.get(AiService);
+      const result = await noKey.extractBrandFromWebsite('<html>x</html>', 'https://x.io');
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('generateWithMessages / generateStructuredJson / generateImage (no-key fallback)', () => {
+    let noKey: AiService;
+
+    beforeEach(async () => {
+      const module = await Test.createTestingModule({
+        providers: [
+          AiService,
+          {
+            provide: ConfigService,
+            useValue: { get: jest.fn().mockReturnValue(undefined) },
+          },
+          { provide: AppLoggerService, useValue: mockAppLogger },
+        ],
+      }).compile();
+      noKey = module.get(AiService);
+    });
+
+    it('generateWithMessages returns null when the client is absent', async () => {
+      expect(await noKey.generateWithMessages('sys', [])).toBeNull();
+    });
+
+    it('generateStructuredJson returns null when the client is absent', async () => {
+      expect(await noKey.generateStructuredJson('sys', 'u')).toBeNull();
+    });
+
+    it('generateImage returns null when the client is absent', async () => {
+      expect(await noKey.generateImage('prompt')).toBeNull();
+    });
+  });
+
+  describe('cost calculation', () => {
+    it('uses model-specific pricing when available', async () => {
+      openaiInstance.chat.completions.create.mockResolvedValue({
+        choices: [{ message: { content: 'x' } }],
+        usage: { prompt_tokens: 1_000_000, completion_tokens: 1_000_000, total_tokens: 2_000_000 },
+      });
+
+      await service.generateText('sys', 'u');
+
+      const logCall = mockAppLogger.logAiCall.mock.calls[0][0];
+      // gpt-4o-mini: 0.15 input + 0.60 output per 1M → $0.75 at 1M each
+      expect(logCall.cost).toBeCloseTo(0.75, 2);
+    });
+
+    it('falls back to gpt-4o-mini pricing for an unknown model', async () => {
+      // Swap config to an unmapped model
+      const module = await Test.createTestingModule({
+        providers: [
+          AiService,
+          {
+            provide: ConfigService,
+            useValue: {
+              get: jest.fn((key: string) => {
+                if (key === 'OPENAI_API_KEY') return 'k';
+                if (key === 'AI_DEFAULT_MODEL') return 'mystery-model-x';
+                return undefined;
+              }),
+            },
+          },
+          { provide: AppLoggerService, useValue: mockAppLogger },
+        ],
+      }).compile();
+      const odd = module.get(AiService);
+      const oddInstance = (OpenAI as unknown as jest.Mock).mock.results.at(-1)?.value;
+      oddInstance.chat.completions.create.mockResolvedValue({
+        choices: [{ message: { content: 'x' } }],
+        usage: { prompt_tokens: 1_000_000, completion_tokens: 0, total_tokens: 1_000_000 },
+      });
+
+      await odd.generateText('sys', 'u');
+      const logCall = mockAppLogger.logAiCall.mock.calls.at(-1)?.[0];
+      // Falls back to gpt-4o-mini: 0.15 for 1M input tokens → $0.15
+      expect(logCall.cost).toBeCloseTo(0.15, 2);
+    });
   });
 });

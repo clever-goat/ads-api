@@ -33,7 +33,7 @@ export class UpdatePostDto {
   @IsDateString()
   scheduledFor?: string;
 
-  @ApiPropertyOptional({ description: 'Attached media asset ID (null to remove)' })
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Attached media asset ID (null to remove)' })
   @IsOptional()
   @IsUUID()
   mediaAssetId?: string | null;

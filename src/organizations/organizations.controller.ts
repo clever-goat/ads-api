@@ -81,8 +81,12 @@ export class OrganizationsController {
   @ApiHeader({ name: 'X-Organization-Id', required: false })
   @ApiOperation({ summary: 'Invite a user to the organization by email' })
   @ApiCreatedResponse({ description: 'Invite sent' })
-  async invite(@Param('id', ParseUUIDPipe) id: string, @Body() dto: InviteMemberDto) {
-    return this.service.invite(id, dto);
+  async invite(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: InviteMemberDto,
+    @Request() req: AuthRequest,
+  ) {
+    return this.service.invite(id, dto, req.user.id, req.user.email);
   }
 
   @Patch(':id/members/:userId')

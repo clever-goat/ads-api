@@ -1,14 +1,27 @@
 import { ForbiddenException, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
 import { getModelToken } from '@nestjs/sequelize';
 import { Test, TestingModule } from '@nestjs/testing';
+import { Sequelize } from 'sequelize-typescript';
 import { GroupsService } from '../../../src/groups/groups.service';
 import { Group } from '../../../src/groups/group.model';
 import { GroupMember, GroupRole } from '../../../src/groups/group-member.model';
 import { OrganizationMember, OrgRole } from '../../../src/organizations/organization-member.model';
+import { BrandIdentity } from '../../../src/brand-identities/brand-identity.model';
+import { BrandIdentityScore } from '../../../src/brand-identities/brand-identity-score.model';
+import { ContentPlan } from '../../../src/content-plans/content-plan.model';
 
 const ORG_ID = 'org-1';
 const USER_ID = 'user-1';
 const ADMIN_USER_ID = 'admin-1';
+
+const mockTransaction = {
+  commit: jest.fn(),
+  rollback: jest.fn(),
+};
+
+const mockSequelize = {
+  transaction: jest.fn().mockResolvedValue(mockTransaction),
+};
 
 const mockGroupModel = {
   create: jest.fn(),
@@ -27,6 +40,18 @@ const mockOrgMemberModel = {
   findOne: jest.fn(),
 };
 
+const mockBrandIdentityModel = {
+  create: jest.fn(),
+};
+
+const mockBrandIdentityScoreModel = {
+  create: jest.fn(),
+};
+
+const mockContentPlanModel = {
+  create: jest.fn(),
+};
+
 describe('GroupsService', () => {
   let service: GroupsService;
 
@@ -34,9 +59,13 @@ describe('GroupsService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         GroupsService,
+        { provide: Sequelize, useValue: mockSequelize },
         { provide: getModelToken(Group), useValue: mockGroupModel },
         { provide: getModelToken(GroupMember), useValue: mockGroupMemberModel },
         { provide: getModelToken(OrganizationMember), useValue: mockOrgMemberModel },
+        { provide: getModelToken(BrandIdentity), useValue: mockBrandIdentityModel },
+        { provide: getModelToken(BrandIdentityScore), useValue: mockBrandIdentityScoreModel },
+        { provide: getModelToken(ContentPlan), useValue: mockContentPlanModel },
       ],
     }).compile();
 
@@ -248,27 +277,53 @@ describe('GroupsService', () => {
   });
 
   describe('create', () => {
-    it('should create a group and add creator as admin', async () => {
+    it('should create a group with brand identity, score, and content plan', async () => {
       mockOrgMemberModel.findOne.mockResolvedValue({ role: OrgRole.ORG_ADMIN });
       mockGroupModel.findOne.mockResolvedValue(null); // no slug conflict
       const createdGroup = { id: 'g-new', organizationId: ORG_ID, name: 'New Group', slug: 'new-group' };
       mockGroupModel.create.mockResolvedValue(createdGroup);
       mockGroupMemberModel.create.mockResolvedValue({});
+      const createdBi = { id: 'bi-new' };
+      mockBrandIdentityModel.create.mockResolvedValue(createdBi);
+      mockBrandIdentityScoreModel.create.mockResolvedValue({});
+      mockContentPlanModel.create.mockResolvedValue({});
 
       const result = await service.create(ORG_ID, { name: 'New Group' }, ADMIN_USER_ID);
 
       expect(result).toBe(createdGroup);
-      expect(mockGroupModel.create).toHaveBeenCalledWith({
-        organizationId: ORG_ID,
-        name: 'New Group',
-        slug: 'new-group',
-        isDefault: false,
-      });
-      expect(mockGroupMemberModel.create).toHaveBeenCalledWith({
-        groupId: 'g-new',
-        userId: ADMIN_USER_ID,
-        role: GroupRole.ADMIN,
-      });
+      expect(mockSequelize.transaction).toHaveBeenCalled();
+      expect(mockGroupModel.create).toHaveBeenCalledWith(
+        expect.objectContaining({ organizationId: ORG_ID, name: 'New Group', slug: 'new-group', isDefault: false }),
+        expect.objectContaining({ transaction: mockTransaction }),
+      );
+      expect(mockGroupMemberModel.create).toHaveBeenCalledWith(
+        expect.objectContaining({ groupId: 'g-new', userId: ADMIN_USER_ID, role: GroupRole.ADMIN }),
+        expect.objectContaining({ transaction: mockTransaction }),
+      );
+      expect(mockBrandIdentityModel.create).toHaveBeenCalledWith(
+        expect.objectContaining({ groupId: 'g-new', isDefault: true }),
+        expect.objectContaining({ transaction: mockTransaction }),
+      );
+      expect(mockBrandIdentityScoreModel.create).toHaveBeenCalledWith(
+        expect.objectContaining({ brandIdentityId: 'bi-new', overallScore: 0 }),
+        expect.objectContaining({ transaction: mockTransaction }),
+      );
+      expect(mockContentPlanModel.create).toHaveBeenCalledWith(
+        expect.objectContaining({ groupId: 'g-new', brandIdentityId: 'bi-new', internal: true }),
+        expect.objectContaining({ transaction: mockTransaction }),
+      );
+      expect(mockTransaction.commit).toHaveBeenCalled();
+    });
+
+    it('should rollback transaction on failure', async () => {
+      mockOrgMemberModel.findOne.mockResolvedValue({ role: OrgRole.ORG_ADMIN });
+      mockGroupModel.findOne.mockResolvedValue(null);
+      mockGroupModel.create.mockRejectedValue(new Error('DB error'));
+
+      await expect(
+        service.create(ORG_ID, { name: 'Test' }, ADMIN_USER_ID),
+      ).rejects.toThrow('DB error');
+      expect(mockTransaction.rollback).toHaveBeenCalled();
     });
 
     it('should throw if user is not org admin', async () => {

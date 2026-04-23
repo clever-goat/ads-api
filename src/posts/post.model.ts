@@ -100,6 +100,9 @@ export class Post extends Model {
   @Column(DataType.TEXT)
   declare angle: string | null;
 
+  @Column(DataType.TEXT)
+  declare reasoning: string | null;
+
   @Column(DataType.DATE)
   declare scheduledFor: Date | null;
 
@@ -108,6 +111,15 @@ export class Post extends Model {
 
   @Column(DataType.DATE)
   declare generatedAt: Date | null;
+
+  /** ID of the post on the target platform (Facebook Graph, LinkedIn UGC, etc.). */
+  @Column(DataType.STRING(255))
+  declare platformPostId: string | null;
+
+  /** User-set opt-out: skip this post when selecting few-shot examples. */
+  @Default(false)
+  @Column(DataType.BOOLEAN)
+  declare excludedFromLearning: boolean;
 
   @Column(DataType.UUID)
   declare createdBy: string | null;

@@ -6,9 +6,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
+import { Sequelize } from 'sequelize-typescript';
 import { Group } from './group.model';
 import { GroupMember, GroupRole } from './group-member.model';
 import { OrganizationMember, OrgRole } from '../organizations/organization-member.model';
+import { BrandIdentity, BrandIdentityStatus } from '../brand-identities/brand-identity.model';
+import { BrandIdentityScore } from '../brand-identities/brand-identity-score.model';
+import { ContentPlan } from '../content-plans/content-plan.model';
 import { CreateGroupDto } from './dto/create-group.dto';
 import { UpdateGroupDto } from './dto/update-group.dto';
 import { AddGroupMemberDto, UpdateGroupMemberRoleDto } from './dto/add-group-member.dto';
@@ -23,38 +27,93 @@ function slugify(name: string): string {
 @Injectable()
 export class GroupsService {
   constructor(
+    private readonly sequelize: Sequelize,
     @InjectModel(Group) private readonly groupModel: typeof Group,
     @InjectModel(GroupMember) private readonly groupMemberModel: typeof GroupMember,
     @InjectModel(OrganizationMember) private readonly orgMemberModel: typeof OrganizationMember,
+    @InjectModel(BrandIdentity) private readonly brandIdentityModel: typeof BrandIdentity,
+    @InjectModel(BrandIdentityScore) private readonly brandIdentityScoreModel: typeof BrandIdentityScore,
+    @InjectModel(ContentPlan) private readonly contentPlanModel: typeof ContentPlan,
   ) {}
 
   /** Create a group within an org. Only org admins can do this. */
   async create(orgId: string, dto: CreateGroupDto, userId: string): Promise<Group> {
     await this.requireOrgAdmin(orgId, userId);
 
-    const baseSlug = slugify(dto.name);
-    let slug = baseSlug;
-    let attempt = 0;
-    while (await this.groupModel.findOne({ where: { organizationId: orgId, slug } })) {
-      attempt++;
-      slug = `${baseSlug}-${attempt}`;
+    const transaction = await this.sequelize.transaction();
+
+    try {
+      const baseSlug = slugify(dto.name);
+      let slug = baseSlug;
+      let attempt = 0;
+      while (await this.groupModel.findOne({ where: { organizationId: orgId, slug }, transaction })) {
+        attempt++;
+        slug = `${baseSlug}-${attempt}`;
+      }
+
+      const group = await this.groupModel.create(
+        { organizationId: orgId, name: dto.name, slug, isDefault: false },
+        { transaction },
+      );
+
+      // Creator becomes group admin
+      await this.groupMemberModel.create(
+        { groupId: group.id, userId, role: GroupRole.ADMIN },
+        { transaction },
+      );
+
+      // Default Brand Identity (empty — user fills in details later)
+      const brandIdentity = await this.brandIdentityModel.create(
+        {
+          groupId: group.id,
+          name: dto.name,
+          status: BrandIdentityStatus.ACTIVE,
+          isDefault: true,
+          config: {},
+        },
+        { transaction },
+      );
+
+      // Initial score (0 — nothing filled in yet)
+      await this.brandIdentityScoreModel.create(
+        {
+          brandIdentityId: brandIdentity.id,
+          overallScore: 0,
+          breakdown: {
+            toneProfile: 0,
+            vocabulary: 0,
+            targetAudience: 0,
+            contentThemes: 0,
+            examplePosts: 0,
+            visualReferences: 0,
+          },
+          tips: [
+            'Töltsd ki a márkakép alapjait a jobb eredményekért',
+            'Adj hozzá célközönséget',
+            'Állítsd be a hangnemet',
+          ],
+        },
+        { transaction },
+      );
+
+      // Hidden "General" Content Plan (for Quick Generate)
+      await this.contentPlanModel.create(
+        {
+          groupId: group.id,
+          brandIdentityId: brandIdentity.id,
+          name: 'Általános',
+          internal: true,
+          createdBy: userId,
+        },
+        { transaction },
+      );
+
+      await transaction.commit();
+      return group;
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
     }
-
-    const group = await this.groupModel.create({
-      organizationId: orgId,
-      name: dto.name,
-      slug,
-      isDefault: false,
-    });
-
-    // Creator becomes group admin
-    await this.groupMemberModel.create({
-      groupId: group.id,
-      userId,
-      role: GroupRole.ADMIN,
-    });
-
-    return group;
   }
 
   /** Create the default group for an org (called during org creation). */

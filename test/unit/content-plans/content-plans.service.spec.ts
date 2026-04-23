@@ -3,10 +3,14 @@ import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { getModelToken } from '@nestjs/sequelize';
 import { getQueueToken } from '@nestjs/bullmq';
 import { ContentPlansService } from '../../../src/content-plans/content-plans.service';
-import { ContentPlan } from '../../../src/content-plans/content-plan.model';
+import { ContentPlan, ContentPlanStatus } from '../../../src/content-plans/content-plan.model';
 import { BrandIdentity } from '../../../src/brand-identities/brand-identity.model';
 import { Post } from '../../../src/posts/post.model';
 import { QUEUE_PLAN_CALENDAR } from '../../../src/publishing/publishing.constants';
+import { BillingService } from '../../../src/billing/billing.service';
+import { MediaFoldersService } from '../../../src/media-assets/media-folders.service';
+import { EditPreviewService } from '../../../src/content-plans/edit-preview.service';
+import { PostCascadeService } from '../../../src/content-plans/post-cascade.service';
 
 describe('ContentPlansService', () => {
   let service: ContentPlansService;
@@ -22,6 +26,10 @@ describe('ContentPlansService', () => {
   const mockQueue = {
     add: jest.fn().mockResolvedValue(undefined),
   };
+  const mockBillingService = {
+    getTier: jest.fn().mockResolvedValue('pro'),
+    getLimits: jest.fn().mockReturnValue({ calendarIntelligence: true }),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -31,8 +39,45 @@ describe('ContentPlansService', () => {
         ContentPlansService,
         { provide: getModelToken(ContentPlan), useValue: mockModel },
         { provide: getModelToken(BrandIdentity), useValue: mockBrandIdentityModel },
-        { provide: getModelToken(Post), useValue: { destroy: jest.fn().mockResolvedValue(undefined), update: jest.fn().mockResolvedValue(undefined), count: jest.fn().mockResolvedValue(0) } },
+        {
+          provide: getModelToken(Post),
+          useValue: {
+            destroy: jest.fn().mockResolvedValue(undefined),
+            update: jest.fn().mockResolvedValue(undefined),
+            count: jest.fn().mockResolvedValue(0),
+            findAll: jest.fn().mockResolvedValue([]),
+          },
+        },
         { provide: getQueueToken(QUEUE_PLAN_CALENDAR), useValue: mockQueue },
+        { provide: BillingService, useValue: mockBillingService },
+        {
+          provide: MediaFoldersService,
+          useValue: {
+            createForContentPlan: jest.fn().mockResolvedValue({ id: 'folder-1' }),
+            deleteForContentPlan: jest.fn().mockResolvedValue(undefined),
+          },
+        },
+        {
+          provide: EditPreviewService,
+          useValue: {
+            // Default: no destructive changes — the test that checks the
+            // confirmation flow overrides this per-case.
+            preview: jest.fn().mockResolvedValue({
+              needsConfirmation: false,
+              affectedPosts: [],
+              operations: [],
+            }),
+          },
+        },
+        {
+          provide: PostCascadeService,
+          useValue: {
+            deletePostsByIds: jest.fn().mockResolvedValue(undefined),
+            cancelPostsByIds: jest.fn().mockResolvedValue(undefined),
+            nullifyContentPlanId: jest.fn().mockResolvedValue(undefined),
+            resetPostsToPlanned: jest.fn().mockResolvedValue(undefined),
+          },
+        },
       ],
     }).compile();
 
@@ -140,8 +185,15 @@ describe('ContentPlansService', () => {
   });
 
   describe('delete', () => {
-    it('deletes non-internal plan', async () => {
-      const plan = { id: 'cp-1', internal: false, destroy: jest.fn() };
+    it('deletes archived non-internal plan', async () => {
+      // Delete requires the plan to be archived first — the service throws
+      // 412 PRECONDITION_FAILED on non-archived rows.
+      const plan = {
+        id: 'cp-1',
+        internal: false,
+        status: ContentPlanStatus.ARCHIVED,
+        destroy: jest.fn(),
+      };
       mockModel.findOne.mockResolvedValue(plan);
 
       await service.delete('cp-1', 'grp-1');
@@ -215,6 +267,319 @@ describe('ContentPlansService', () => {
       await service.update('cp-1', 'grp-1', { name: 'New name' });
 
       expect(mockQueue.add).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('tier gating', () => {
+    it('blocks INTELLIGENT scheduling mode for tiers without calendarIntelligence', async () => {
+      mockBillingService.getTier.mockResolvedValue('free');
+      mockBillingService.getLimits.mockReturnValue({ calendarIntelligence: false });
+      mockBrandIdentityModel.findOne.mockResolvedValue({ id: 'bi-1' });
+
+      await expect(
+        service.create('grp-1', {
+          name: 'Smart calendar',
+          platforms: ['linkedin'],
+          schedulingMode: 'intelligent',
+        } as any, 'user-1'),
+      ).rejects.toThrow(/Calendar Intelligence csak Pro/);
+    });
+
+    it('blocks AUTOPILOT publish mode for tiers without autopilot', async () => {
+      mockBillingService.getTier.mockResolvedValue('starter');
+      mockBillingService.getLimits.mockReturnValue({
+        calendarIntelligence: false,
+        autopilot: false,
+      });
+      mockBrandIdentityModel.findOne.mockResolvedValue({ id: 'bi-1' });
+
+      await expect(
+        service.create('grp-1', {
+          name: 'auto',
+          platforms: ['linkedin'],
+          publishMode: 'autopilot',
+        } as any, 'user-1'),
+      ).rejects.toThrow(/Autopilot mód csak Pro/);
+    });
+
+    it('allows INTELLIGENT for Pro tier (calendarIntelligence=true)', async () => {
+      mockBillingService.getTier.mockResolvedValue('pro');
+      mockBillingService.getLimits.mockReturnValue({
+        calendarIntelligence: true,
+        autopilot: true,
+      });
+      mockBrandIdentityModel.findOne.mockResolvedValue({ id: 'bi-1' });
+      mockModel.create.mockImplementation(async (data) => ({
+        id: 'cp-ok',
+        ...data,
+        update: jest.fn(),
+      }));
+
+      await expect(
+        service.create('grp-1', {
+          name: 'smart',
+          platforms: ['linkedin'],
+          schedulingMode: 'intelligent',
+        } as any, 'user-1'),
+      ).resolves.toBeDefined();
+    });
+  });
+
+  describe('update state guards', () => {
+    it('rejects non-status edits on a GENERATING campaign (423 LOCKED)', async () => {
+      const plan = {
+        id: 'cp-1',
+        internal: false,
+        status: ContentPlanStatus.GENERATING,
+      };
+      mockModel.findOne.mockResolvedValue(plan);
+
+      await expect(
+        service.update('cp-1', 'grp-1', { name: 'Rename while generating' }),
+      ).rejects.toThrow(/tervezés alatt/);
+    });
+
+    it('rejects non-status edits on an ARCHIVED campaign (conflict)', async () => {
+      const plan = {
+        id: 'cp-1',
+        internal: false,
+        status: ContentPlanStatus.ARCHIVED,
+      };
+      mockModel.findOne.mockResolvedValue(plan);
+
+      await expect(
+        service.update('cp-1', 'grp-1', { name: 'rename' }),
+      ).rejects.toThrow(/Archivált kampány/);
+    });
+
+    it('allows an unarchive — pure status change to ACTIVE', async () => {
+      const plan = {
+        id: 'cp-1',
+        internal: false,
+        status: ContentPlanStatus.ARCHIVED,
+        cadence: null,
+        startDate: null,
+        update: jest.fn(),
+      };
+      mockModel.findOne.mockResolvedValue(plan);
+
+      await service.update('cp-1', 'grp-1', { status: ContentPlanStatus.ACTIVE });
+      expect(plan.update).toHaveBeenCalledWith(
+        expect.objectContaining({ status: ContentPlanStatus.ACTIVE }),
+      );
+    });
+  });
+
+  describe('update — preview confirmation', () => {
+    const plan = () => ({
+      id: 'cp-1',
+      internal: false,
+      status: ContentPlanStatus.ACTIVE,
+      cadence: null,
+      startDate: null,
+      update: jest.fn(),
+    });
+
+    it('refuses destructive edits without confirmDestructiveChanges=true', async () => {
+      mockModel.findOne.mockResolvedValue(plan());
+      mockBrandIdentityModel.findOne.mockResolvedValue({ id: 'bi-1' });
+
+      // Configure preview to signal destructive changes.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const editPreviewMock = (service as any).editPreview;
+      editPreviewMock.preview.mockResolvedValueOnce({
+        needsConfirmation: true,
+        groups: [
+          { affected: [{ id: 'p1', action: 'delete' }] },
+          { affected: [{ id: 'p2', action: 'cancel' }] },
+        ],
+        totals: { delete: 1, cancel: 1, regenerate: 0, untouched: 0 },
+      });
+
+      await expect(
+        service.update('cp-1', 'grp-1', { platforms: ['linkedin'] }),
+      ).rejects.toThrow(/confirmDestructiveChanges/);
+    });
+
+    it('runs the cascade when confirmDestructiveChanges=true is passed', async () => {
+      const p = plan();
+      mockModel.findOne.mockResolvedValue(p);
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { editPreview, cascade } = service as any;
+      editPreview.preview.mockResolvedValueOnce({
+        needsConfirmation: true,
+        groups: [
+          {
+            affected: [
+              { id: 'p-del-1', action: 'delete' },
+              { id: 'p-del-2', action: 'delete' },
+              { id: 'p-cancel-1', action: 'cancel' },
+            ],
+          },
+        ],
+        totals: { delete: 2, cancel: 1, regenerate: 0, untouched: 0 },
+      });
+
+      await service.update(
+        'cp-1',
+        'grp-1',
+        { platforms: ['linkedin'], confirmDestructiveChanges: true } as any,
+        'user-1',
+      );
+
+      expect(cascade.deletePostsByIds).toHaveBeenCalledWith(
+        ['p-del-1', 'p-del-2'],
+        'campaign_edit',
+        'user-1',
+      );
+      expect(cascade.cancelPostsByIds).toHaveBeenCalledWith(
+        ['p-cancel-1'],
+        'campaign_edit',
+        'user-1',
+      );
+    });
+
+    it('triggers resetPostsToPlanned when regenerateExistingDrafts=true', async () => {
+      const p = plan();
+      mockModel.findOne.mockResolvedValue(p);
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { cascade } = service as any;
+
+      await service.update(
+        'cp-1',
+        'grp-1',
+        { name: 'x', regenerateExistingDrafts: true } as any,
+        'user-1',
+      );
+
+      expect(cascade.resetPostsToPlanned).toHaveBeenCalledWith(
+        'cp-1',
+        'user_requested_regenerate_via_update',
+        'user-1',
+      );
+    });
+
+    it('cancels scheduled posts on pause + cancelScheduled=true', async () => {
+      const p = plan();
+      mockModel.findOne.mockResolvedValue(p);
+      const postModel = (service as any).postModel;
+      postModel.findAll.mockResolvedValueOnce([{ id: 'sched-1' }, { id: 'sched-2' }]);
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { cascade } = service as any;
+
+      await service.update(
+        'cp-1',
+        'grp-1',
+        {
+          status: ContentPlanStatus.PAUSED,
+          cancelScheduled: true,
+        } as any,
+        'user-1',
+      );
+
+      expect(cascade.cancelPostsByIds).toHaveBeenCalledWith(
+        ['sched-1', 'sched-2'],
+        'campaign_paused_with_cancel_scheduled',
+        'user-1',
+      );
+    });
+
+    it('pause WITHOUT cancelScheduled keeps the scheduled posts alone', async () => {
+      const p = plan();
+      mockModel.findOne.mockResolvedValue(p);
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { cascade } = service as any;
+
+      await service.update(
+        'cp-1',
+        'grp-1',
+        { status: ContentPlanStatus.PAUSED } as any,
+        'user-1',
+      );
+      expect(cascade.cancelPostsByIds).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('delete — cascade partitioning', () => {
+    it('partitions posts by status and calls delete / cancel / nullify accordingly', async () => {
+      const plan = {
+        id: 'cp-1',
+        internal: false,
+        status: ContentPlanStatus.ARCHIVED,
+        destroy: jest.fn(),
+      };
+      mockModel.findOne.mockResolvedValue(plan);
+
+      const postModel = (service as any).postModel;
+      postModel.findAll.mockResolvedValueOnce([
+        { id: 'published-1', status: 'published' },
+        { id: 'scheduled-1', status: 'scheduled' },
+        { id: 'approved-1', status: 'approved' },
+        { id: 'needs-review-1', status: 'needs_review' },
+        { id: 'planned-1', status: 'planned' },
+        { id: 'draft-1', status: 'draft' },
+      ]);
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { cascade } = service as any;
+      const result = await service.delete('cp-1', 'grp-1', {}, 'user-1');
+
+      expect(cascade.deletePostsByIds).toHaveBeenCalledWith(
+        ['planned-1', 'draft-1'],
+        'campaign_deleted',
+        'user-1',
+      );
+      expect(cascade.cancelPostsByIds).toHaveBeenCalledWith(
+        ['scheduled-1', 'approved-1', 'needs-review-1'],
+        'campaign_deleted',
+        'user-1',
+      );
+      expect(cascade.nullifyContentPlanId).toHaveBeenCalledWith(
+        ['published-1'],
+        'campaign_deleted',
+        'user-1',
+      );
+      expect(result).toEqual({
+        deleted: true,
+        postsDeleted: 2,
+        postsCanceled: 3,
+        postsKeptAnonymized: 1,
+      });
+    });
+
+    it('passes deleteAssets=true to MediaFoldersService when mediaAction=delete', async () => {
+      const plan = {
+        id: 'cp-1',
+        internal: false,
+        status: ContentPlanStatus.ARCHIVED,
+        destroy: jest.fn(),
+      };
+      mockModel.findOne.mockResolvedValue(plan);
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const mediaFolders = (service as any).mediaFolders;
+      await service.delete('cp-1', 'grp-1', { mediaAction: 'delete' });
+
+      expect(mediaFolders.deleteForContentPlan).toHaveBeenCalledWith('grp-1', 'cp-1', true);
+    });
+
+    it('defaults to move_to_root when no mediaAction is provided', async () => {
+      const plan = {
+        id: 'cp-1',
+        internal: false,
+        status: ContentPlanStatus.ARCHIVED,
+        destroy: jest.fn(),
+      };
+      mockModel.findOne.mockResolvedValue(plan);
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const mediaFolders = (service as any).mediaFolders;
+      await service.delete('cp-1', 'grp-1');
+      expect(mediaFolders.deleteForContentPlan).toHaveBeenCalledWith('grp-1', 'cp-1', false);
     });
   });
 });

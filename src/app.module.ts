@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { BullModule } from '@nestjs/bullmq';
 import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { HealthModule } from './health/health.module';
@@ -18,9 +20,13 @@ import { UsageModule } from './usage/usage.module';
 import { BrandIdentitiesModule } from './brand-identities/brand-identities.module';
 import { ContentPlansModule } from './content-plans/content-plans.module';
 import { AppLoggerModule } from './app-logger/app-logger.module';
+import { AdminAuditModule } from './admin-audit/admin-audit.module';
 import { BillingModule } from './billing/billing.module';
 import { MediaAssetsModule } from './media-assets/media-assets.module';
 import { PublishingModule } from './publishing/publishing.module';
+import { SocialConnectionsModule } from './social-connections/social-connections.module';
+import { UsersModule } from './users/users.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 
 @Module({
   imports: [
@@ -68,7 +74,16 @@ import { PublishingModule } from './publishing/publishing.module';
       }),
     }),
     ScheduleModule.forRoot(),
+    // Global rate limiting. Defaults are conservative — specific endpoints
+    // (auth, AI generation, uploads) tighten them via @Throttle overrides.
+    // Bucket keys default to client IP; authenticated routes could pick up
+    // userId via a custom tracker if we need per-user fairness later.
+    ThrottlerModule.forRoot([
+      { name: 'short', ttl: 1000, limit: 10 }, // 10 req / sec burst cap
+      { name: 'medium', ttl: 60_000, limit: 120 }, // 120 req / min sustained
+    ]),
     AppLoggerModule,
+    AdminAuditModule,
     BillingModule,
     HealthModule,
     AuthModule,
@@ -84,8 +99,14 @@ import { PublishingModule } from './publishing/publishing.module';
     MediaAssetsModule,
     UsageModule,
     PublishingModule,
+    SocialConnectionsModule,
+    UsersModule,
+    AnalyticsModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
 })
 export class AppModule {}

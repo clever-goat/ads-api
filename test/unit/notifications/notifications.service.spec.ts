@@ -144,8 +144,8 @@ describe('NotificationsService', () => {
 
       expect(mockNotificationModel.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          title: "Calendar ready for 'Test campaign'",
-          body: '12 posts have been planned for your campaign.',
+          title: "Calendar ready: 'Test campaign'",
+          body: '12 posts have been planned for the campaign.',
         }),
       );
     });

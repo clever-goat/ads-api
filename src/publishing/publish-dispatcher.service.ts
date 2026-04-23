@@ -34,7 +34,12 @@ export class PublishDispatcher {
    * @param platform - Target platform (facebook, linkedin, etc.)
    * @param delay - Optional delay in ms (for scheduled posts)
    */
-  async dispatch(postId: string, groupId: string, platform: string, delay?: number) {
+  async dispatch(
+    postId: string,
+    groupId: string,
+    platform: string,
+    delay?: number,
+  ) {
     const queueName = PLATFORM_TO_QUEUE[platform];
     if (!queueName) {
       this.logger.warn(`No publish queue for platform: ${platform}`);
@@ -54,6 +59,8 @@ export class PublishDispatcher {
       jobId: `publish-${postId}-${platform}`, // prevent duplicate jobs for same post
     });
 
-    this.logger.log(`Dispatched publish job for post ${postId} → ${queueName}${delay ? ` (delay: ${delay}ms)` : ''}`);
+    this.logger.log(
+      `Dispatched publish job for post ${postId} → ${queueName}${delay ? ` (delay: ${delay}ms)` : ''}`,
+    );
   }
 }
